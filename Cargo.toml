@@ -1,6 +1,6 @@
 [package]
 name = "t2048"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -12,6 +12,7 @@ derive_more = "0.99.17"
 itertools = "0.10.5"
 rand = "0.8.5"
 rand_pcg = "0.3.1"
+rand_seeder = "0.2.3"
 slotmap = "1.0.6"
 
 [dev-dependencies]

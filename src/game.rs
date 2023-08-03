@@ -1,13 +1,21 @@
 use crate::{
-    board::{Board, RngOpt},
+    board::Board,
     geometry::{Coord, Dir},
     system::{BlockID, System},
 };
+use itertools::Either::{self, Left, Right};
+use rand::{rngs::OsRng, SeedableRng};
+use rand_pcg::Pcg64Mcg;
+use rand_seeder::Seeder;
 
 pub struct Game {
     board: Board<BlockID>,
     system: System,
-    rng_opt: RngOpt,
+    rng: Either<Pcg64Mcg, u128>,
+}
+
+fn new_rng() -> Pcg64Mcg {
+    Pcg64Mcg::from_rng(OsRng).expect("RNG生成失败")
 }
 
 impl Game {
@@ -16,28 +24,38 @@ impl Game {
         let mut g = Self {
             board: Board::new(size)?,
             system: System::new(size),
-            rng_opt: RngOpt::new(seed),
+            rng: seed.map_or_else(|| Left(new_rng()), Right),
         };
         g.system.show_score(false);
-        g.board.spawn(&mut g.system, &mut g.rng_opt);
+        g.spawn();
         g.system.run(true);
         Some(g)
     }
 
     pub fn swipe(&mut self, dir: Dir) {
-        let board = &mut self.board;
-        let system = &mut self.system;
-        board.swipe(dir, system);
-        if system.move_effect() {
-            system.run(false);
-            if system.spawn_effect() {
-                system.run(true);
+        self.board.swipe(dir, &mut self.system);
+        if self.system.move_effect() {
+            self.system.run(false);
+            if self.system.spawn_effect() {
+                self.system.run(true);
             }
-            system.do_remove();
-            if board.spawn(system, &mut self.rng_opt) {
-                system.run(true);
+            self.system.do_remove();
+            if self.spawn() {
+                self.system.run(true);
             }
-            system.show_score(!board.cont());
+            self.system.show_score(!self.board.cont());
         }
+    }
+
+    fn spawn(&mut self) -> bool {
+        let mut rng;
+        let rng = match self.rng {
+            Left(ref mut rng) => rng,
+            Right(seed) => {
+                rng = Seeder::from((seed, &self.board)).make_rng();
+                &mut rng
+            }
+        };
+        self.board.spawn(&mut self.system, rng)
     }
 }
