@@ -10,8 +10,29 @@ use itertools::{
 };
 #[cfg(test)]
 use proptest::prelude::*;
-use rand::prelude::*;
-use std::{cell::Cell, num::NonZeroUsize};
+use rand::{prelude::*, rngs::OsRng};
+use rand_pcg::Pcg64Mcg;
+use std::{
+    cell::Cell,
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    num::NonZeroUsize,
+};
+
+#[derive(Debug)]
+pub enum RngOpt {
+    Rng(Pcg64Mcg),
+    Seed(u128),
+}
+
+impl RngOpt {
+    pub fn new(seed: Option<u128>) -> Self {
+        seed.map(Self::Seed).unwrap_or_else(|| Self::rng())
+    }
+    fn rng() -> Self {
+        Self::Rng(Pcg64Mcg::from_rng(OsRng).expect("RNG生成失败"))
+    }
+}
 
 /// 盘面的基本操作，如滑动、生成。
 /// 不包括逻辑，如判断是否生成、加分。
@@ -65,7 +86,7 @@ impl<E: Copy> Board<E> {
 
     /// 往`dir`方向滑动
     pub fn swipe(&mut self, dir: Dir, world: &mut impl World<Block = E>) {
-        // 我本来不想用`RefCell`的。为此，我精心设计了结构，将只依赖大小而不依赖内容的方法提取。
+        // 我不想用`RefCell`。为此，我精心设计了结构，将只依赖大小而不依赖内容的方法提取。
         // 于此，得以在局部使用`Cell`，使用迭代器漂亮地编程，并在全局保持漂亮的可变性，还没有开销。
         let dir = dir.reverse(); // 朝北划则聚于北，坐北而朝南
         let size = self.size();
@@ -117,14 +138,37 @@ impl<E: Copy> Board<E> {
             })
     }
 
-    pub fn spawn(&mut self, world: &mut impl World<Block = E>) -> bool {
+    fn gen_rng(&self, seed: u128) -> Pcg64Mcg {
+        let state = &mut DefaultHasher::new();
+
+        seed.hash(state);
+        self.cols.hash(state);
+        for &ele in &*self.cells {
+            ele.map(|(l, _)| l).hash(state);
+        }
+
+        Pcg64Mcg::seed_from_u64(state.finish())
+    }
+
+    pub fn spawn(&mut self, world: &mut impl World<Block = E>, rng_opt: &mut RngOpt) -> bool {
+        let mut rng;
+        let rng = match rng_opt {
+            RngOpt::Seed(seed) => {
+                rng = self.gen_rng(*seed);
+                &mut rng
+            }
+            RngOpt::Rng(ref mut rng) => rng,
+        };
+        self.spawn_with_rng(world, rng)
+    }
+
+    fn spawn_with_rng(&mut self, world: &mut impl World<Block = E>, rng: &mut impl Rng) -> bool {
         let size = self.size();
-        let mut rng = thread_rng();
         let coord = iter_lines(size, Dir::Down)
             .flatten()
             .map(|coord| (coord, get_index(size, coord).unwrap()))
             .filter(|&(_, index)| self.cells[index].is_none())
-            .choose(&mut rng);
+            .choose(rng);
         if let Some((coord, index)) = coord {
             let exp = if rng.gen_bool(0.9) { 1 } else { 2 };
             let level = Level {
@@ -313,7 +357,7 @@ mod test {
         #[test]
         fn spawn_fuzz(mut board: Board<()>) {
             let blank = board.cells.iter().filter(|x| x.is_none()).count();
-            prop_assert_eq!(board.spawn(&mut WorldI), blank > 0);
+            prop_assert_eq!(board.spawn(&mut WorldI, &mut RngOpt::rng()), blank > 0);
             prop_assert_eq!(
                 board.cells.iter().filter(|x| x.is_none()).count(),
                 blank.saturating_sub(1)

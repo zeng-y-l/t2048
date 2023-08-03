@@ -15,11 +15,15 @@ struct Opt {
     /// 积压其动画中的按键
     #[arg(short, long)]
     queue: bool,
+    /// 令生成的块只取决于局面与该值
+    #[arg(short, long)]
+    deterministic: Option<u128>,
 }
 
 impl Opt {
     fn run(self) {
-        let mut game = Game::new((self.width, self.height).into()).expect("尺寸错误");
+        let mut game =
+            Game::new((self.width, self.height).into(), self.deterministic).expect("尺寸错误");
         loop {
             // 清除此前的事件
             while !self.queue && poll(Duration::ZERO).expect("读取事件错误") {
