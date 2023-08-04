@@ -156,6 +156,12 @@ impl<E> Board<E> {
     }
 }
 
+impl World for () {
+    type Block = ();
+    fn spawn(&mut self, _pos: Coord, _level: Level) -> Self::Block {}
+    fn swipe(&mut self, _block: Self::Block, _dst: Coord, _eliminate: bool) {}
+}
+
 #[cfg(test)]
 impl<E: std::fmt::Debug + Arbitrary> Arbitrary for Board<E> {
     type Parameters = ();
@@ -179,13 +185,6 @@ impl<E: std::fmt::Debug + Arbitrary> Arbitrary for Board<E> {
 mod test {
     use super::*;
     use itertools::Itertools;
-
-    struct WorldI;
-    impl World for WorldI {
-        type Block = ();
-        fn spawn(&mut self, _pos: Coord, _level: Level) -> Self::Block {}
-        fn swipe(&mut self, _block: Self::Block, _dst: Coord, _eliminate: bool) {}
-    }
 
     fn new(exp: u8) -> Option<(Level, ())> {
         Some((
@@ -239,7 +238,7 @@ mod test {
             ]
             .into(),
         };
-        board.swipe(Dir::Right, &mut WorldI);
+        board.swipe(Dir::Right, &mut ());
         assert_eq!(
             *board.cells,
             [
@@ -318,7 +317,7 @@ mod test {
         fn cont_fuzz(mut board: Board<()>, dir: Dir) {
             let cells = board.cells.clone();
             if !board.cont() {
-                board.swipe(dir, &mut WorldI);
+                board.swipe(dir, &mut ());
                 prop_assert_eq!(cells, board.cells);
             }
         }
@@ -326,7 +325,7 @@ mod test {
         #[test]
         fn spawn_fuzz(mut board: Board<()>) {
             let blank = board.cells.iter().filter(|x| x.is_none()).count();
-            prop_assert_eq!(board.spawn(&mut WorldI, &mut thread_rng()), blank > 0);
+            prop_assert_eq!(board.spawn(&mut (), &mut thread_rng()), blank > 0);
             prop_assert_eq!(
                 board.cells.iter().filter(|x| x.is_none()).count(),
                 blank.saturating_sub(1)
