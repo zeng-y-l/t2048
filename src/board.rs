@@ -130,6 +130,13 @@ impl<E: Copy> Board<E> {
                     .any(|eq| eq.unwrap_or(true))
             })
     }
+}
+
+impl<E> Board<E> {
+    fn size(&self) -> Coord {
+        let cols = self.cols.get();
+        Coord::new(cols, self.cells.len() / cols)
+    }
 
     pub fn spawn(&mut self, world: &mut impl World<Block = E>, rng: &mut impl Rng) -> bool {
         let size = self.size();
@@ -146,13 +153,6 @@ impl<E: Copy> Board<E> {
             self.cells[index] = Some((level, world.spawn(coord, level)));
         }
         coord.is_some()
-    }
-}
-
-impl<E> Board<E> {
-    fn size(&self) -> Coord {
-        let cols = self.cols.get();
-        Coord::new(cols, self.cells.len() / cols)
     }
 }
 
