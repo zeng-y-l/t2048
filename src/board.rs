@@ -37,6 +37,14 @@ impl<E> Hash for Board<E> {
     }
 }
 
+/// 只判断盘面内容
+impl<E> PartialEq for Board<E> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cols == other.cols && self.iter_cells().eq(other.iter_cells())
+    }
+}
+impl<E> Eq for Board<E> {}
+
 pub trait World {
     type Block: Copy;
     fn spawn(&mut self, pos: Coord, level: Level) -> Self::Block;
@@ -136,9 +144,17 @@ impl<E> Board<E> {
         self.get_cell(coord).as_ref().map(|&(l, _)| l)
     }
 
+    fn iter_coords(&self) -> impl Iterator<Item = Coord> {
+        iter_lines(self.size(), Dir::Down /* 随意指定的方向 */).flatten()
+    }
+
+    fn iter_cells(&self) -> impl Iterator<Item = Option<Level>> + '_ {
+        self.cells.iter().map(|c| c.as_ref().map(|&(l, _)| l))
+    }
+
     pub fn spawn(&mut self, world: &mut impl World<Block = E>, rng: &mut impl Rng) -> bool {
-        let coord = iter_lines(self.size(), Dir::Down)
-            .flatten()
+        let coord = self
+            .iter_coords()
             .filter(|&coord| self.get(coord).is_none())
             .choose(rng);
         if let Some(coord) = coord {
