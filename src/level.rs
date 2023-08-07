@@ -36,7 +36,6 @@ impl Level {
         let max_num = width
             .and_then(|width| width.try_into().ok()) // 失败就是太大
             .and_then(|width| 10u64.checked_pow(width)); // 溢出就是太大
-        dbg!(max_num);
         let num = self
             .get()
             .map(NonZeroU64::get)
