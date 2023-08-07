@@ -116,20 +116,6 @@ impl<E: Copy> Board<E> {
             }
         }
     }
-
-    /// 判断能否继续游戏
-    pub fn cont(&self) -> bool {
-        let size = self.size();
-        iter_lines(size, Dir::Down)
-            .chain(iter_lines(size, Dir::Right))
-            .any(|line| {
-                line.map(|coord| self.cells[get_index(size, coord).unwrap()])
-                    .map(|block| Some(block?.0))
-                    .tuple_windows()
-                    .map(|(x, y)| Some(x? == y?))
-                    .any(|eq| eq.unwrap_or(true))
-            })
-    }
 }
 
 impl<E> Board<E> {
@@ -138,21 +124,43 @@ impl<E> Board<E> {
         Coord::new(cols, self.cells.len() / cols)
     }
 
+    fn get_cell(&self, coord: Coord) -> &Option<(Level, E)> {
+        &self.cells[get_index(self.size(), coord).expect("不在范围内")]
+    }
+
+    fn get_cell_mut(&mut self, coord: Coord) -> &mut Option<(Level, E)> {
+        &mut self.cells[get_index(self.size(), coord).expect("不在范围内")]
+    }
+
+    pub fn get(&self, coord: Coord) -> Option<Level> {
+        self.get_cell(coord).as_ref().map(|&(l, _)| l)
+    }
+
     pub fn spawn(&mut self, world: &mut impl World<Block = E>, rng: &mut impl Rng) -> bool {
-        let size = self.size();
-        let coord = iter_lines(size, Dir::Down)
+        let coord = iter_lines(self.size(), Dir::Down)
             .flatten()
-            .map(|coord| (coord, get_index(size, coord).unwrap()))
-            .filter(|&(_, index)| self.cells[index].is_none())
+            .filter(|&coord| self.get(coord).is_none())
             .choose(rng);
-        if let Some((coord, index)) = coord {
+        if let Some(coord) = coord {
             let exp = if rng.gen_bool(0.9) { 1 } else { 2 };
             let level = Level {
                 exp: exp.try_into().unwrap(),
             };
-            self.cells[index] = Some((level, world.spawn(coord, level)));
+            *self.get_cell_mut(coord) = Some((level, world.spawn(coord, level)));
         }
         coord.is_some()
+    }
+
+    /// 判断能否继续游戏
+    pub fn cont(&self) -> bool {
+        iter_lines(self.size(), Dir::Down)
+            .chain(iter_lines(self.size(), Dir::Right))
+            .any(|line| {
+                line.map(|coord| self.get(coord))
+                    .tuple_windows()
+                    .map(|(x, y)| Some(x? == y?))
+                    .any(|eq| eq.unwrap_or(true))
+            })
     }
 }
 
@@ -202,12 +210,9 @@ mod test {
             cells: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(new).into(),
         };
         let asteq = |dir, res: [[_; 3]; 3]| {
-            let size = board.size();
             assert_eq!(
-                iter_lines(size, dir)
-                    .map(|l| l
-                        .map(|coord| board.cells[get_index(size, coord).unwrap()])
-                        .collect_vec())
+                iter_lines(board.size(), dir)
+                    .map(|l| l.map(|coord| *board.get_cell(coord)).collect_vec())
                     .collect_vec(),
                 res.map(|l| l.map(new))
             );
