@@ -178,6 +178,16 @@ impl<E> Board<E> {
                     .any(|eq| eq.unwrap_or(true))
             })
     }
+
+    pub fn clone_to<W: World>(&self, world: &mut W) -> Board<W::Block> {
+        let mut board = Board::new(self.size()).unwrap();
+        self.iter_coords()
+            .filter_map(|coord| Some((coord, self.get(coord)?)))
+            .for_each(|(coord, level)| {
+                *board.get_cell_mut(coord) = Some((level, world.spawn(coord, level)));
+            });
+        board
+    }
 }
 
 impl World for () {
@@ -351,6 +361,11 @@ mod test {
                 board.cells.iter().filter(|x| x.is_none()).count(),
                 blank.saturating_sub(1)
             );
+        }
+
+        #[test]
+        fn clone_fuzz(board: Board<()>) {
+            prop_assert_eq!(board.clone_to(&mut ()), board);
         }
     );
 }
