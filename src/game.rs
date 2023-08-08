@@ -20,7 +20,7 @@ fn new_rng() -> Pcg64Mcg {
 
 impl Game {
     /// 如果总面积为零，则返回空。
-    pub fn new(size: Coord, seed: Option<u128>) -> Option<Self> {
+    pub async fn new(size: Coord, seed: Option<u128>) -> Option<Self> {
         let mut g = Self {
             board: Board::new(size)?,
             system: System::new(size),
@@ -28,20 +28,20 @@ impl Game {
         };
         g.system.show_score(false);
         g.spawn();
-        g.system.run(true);
+        g.system.run(true).await;
         Some(g)
     }
 
-    pub fn swipe(&mut self, dir: Dir) {
+    pub async fn swipe(&mut self, dir: Dir) {
         self.board.swipe(dir, &mut self.system);
         if self.system.move_effect() {
-            self.system.run(false);
+            self.system.run(false).await;
             if self.system.spawn_effect() {
-                self.system.run(true);
+                self.system.run(true).await;
             }
             self.system.do_remove();
             if self.spawn() {
-                self.system.run(true);
+                self.system.run(true).await;
             }
             self.system.show_score(!self.board.cont());
         }

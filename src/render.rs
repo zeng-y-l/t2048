@@ -6,10 +6,10 @@ use crossterm::{
     QueueableCommand, Result,
 };
 use itertools::repeat_n;
+use smol::{prelude::*, Timer};
 use std::{
     io::{stdout, StdoutLock, Write},
     iter::once,
-    thread::sleep,
     time::Duration,
 };
 
@@ -208,16 +208,15 @@ impl<W: Write> Renderer<W> {
         Ok(())
     }
 
-    pub fn anim_blocks<'a>(
+    pub async fn anim_blocks<'a>(
         &mut self,
         blocks: impl Iterator<Item = &'a Block> + Clone,
     ) -> Result<()> {
-        for tick in 0..TICKS {
-            self.blocks(tick, blocks.clone())?;
-            sleep(INTERVAL);
-        }
-        self.blocks(TICKS, blocks)?;
-        Ok(())
+        Timer::interval(INTERVAL)
+            .take(1 + TICKS as usize)
+            .enumerate()
+            .try_for_each(|(tick, _)| self.blocks(tick as i32, blocks.clone()))
+            .await
     }
 }
 

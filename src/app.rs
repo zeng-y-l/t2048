@@ -21,9 +21,10 @@ struct Opt {
 }
 
 impl Opt {
-    fn run(self) {
-        let mut game =
-            Game::new((self.width, self.height).into(), self.deterministic).expect("尺寸错误");
+    async fn run(self) {
+        let mut game = Game::new((self.width, self.height).into(), self.deterministic)
+            .await
+            .expect("尺寸错误");
         loop {
             // 清除此前的事件
             while !self.queue && poll(Duration::ZERO).expect("读取事件错误") {
@@ -41,11 +42,11 @@ impl Opt {
                 KeyCode::Esc => break,
                 _ => continue,
             };
-            game.swipe(dir);
+            game.swipe(dir).await;
         }
     }
 }
 
-pub fn run() {
-    Opt::parse().run();
+pub async fn run() {
+    Opt::parse().run().await;
 }

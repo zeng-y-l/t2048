@@ -38,7 +38,7 @@ impl System {
     ///
     /// 显示动画，并更新状态。可以控制是否执行块的生成。
     /// 不执行删除。
-    pub fn run(&mut self, spawn: bool) {
+    pub async fn run(&mut self, spawn: bool) {
         let blocks = self
             .block
             .values_mut()
@@ -46,6 +46,7 @@ impl System {
             .collect_vec();
         self.renderer
             .anim_blocks(blocks.iter().map(|block| &**block))
+            .await
             .expect("显示失败");
         blocks.into_iter().for_each(Block::run);
     }

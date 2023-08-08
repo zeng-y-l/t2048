@@ -8,5 +8,5 @@ mod render;
 mod system;
 
 fn main() {
-    app::run();
+    smol::block_on(app::run());
 }
