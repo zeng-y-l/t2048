@@ -1,7 +1,7 @@
 #[cfg(test)]
 use proptest::prelude::*;
 use std::{
-    fmt::{Debug, Display, Formatter},
+    fmt::{self, Debug, Display, Formatter, Write},
     num::{NonZeroU64, NonZeroU8},
 };
 
@@ -29,9 +29,7 @@ impl Level {
     /// 简单的格式化
     ///
     /// 一般以整数显示，若比给定的宽度长，则换用指数。
-    ///
-    /// TODO 传入[`std::fmt::Write`]，避免分配
-    fn fmt_plain(self, width: Option<usize>) -> String {
+    fn fmt_plain(self, width: Option<usize>, mut w: impl Write) -> fmt::Result {
         // 必须小于该数，宽度才够；如果为空，那么无限制
         let max_num = width
             .and_then(|width| width.try_into().ok()) // 失败就是太大
@@ -41,15 +39,15 @@ impl Level {
             .map(NonZeroU64::get)
             .filter(|&exp| max_num.map_or(true, |m| exp < m));
         if let Some(num) = num {
-            format!("{num}")
+            write!(w, "{num}")
         } else {
-            format!("2^{}", self.exp)
+            write!(w, "2^{}", self.exp)
         }
     }
 }
 
 impl Debug for Level {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "2^{}", self.exp)
     }
 }
@@ -58,8 +56,10 @@ impl Debug for Level {
 ///
 /// 尽量不超过宽度。一般以整数显示，若比给定的宽度长，则换用指数。
 impl Display for Level {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.pad_integral(true, "", &self.fmt_plain(f.width()))
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let mut s = String::with_capacity(4);
+        self.fmt_plain(f.width(), &mut s).expect("格式化失败");
+        f.pad_integral(true, "", &s)
     }
 }
 
