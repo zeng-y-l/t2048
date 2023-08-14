@@ -22,16 +22,19 @@ fn new_rng() -> Pcg64Mcg {
 
 impl Game {
     /// 如果总面积为零，则返回空。
-    pub async fn new(size: Coord, seed: Option<u128>, stop: Pin<&mut impl Moment>) -> Option<Self> {
-        let mut g = Self {
+    pub fn new(size: Coord, seed: Option<u128>) -> Option<Self> {
+        Some(Self {
             board: Board::new(size)?,
             system: System::new(size),
             rng: seed.map_or_else(|| Left(new_rng()), Right),
-        };
-        g.system.show_score(false);
-        g.spawn();
-        g.system.run(true, stop).await;
-        Some(g)
+        })
+    }
+
+    /// 创建之后应当调用，不要多次调用
+    pub async fn init(&mut self, stop: Pin<&mut impl Moment>) {
+        self.system.show_score(false);
+        self.spawn();
+        self.system.run(true, stop).await;
     }
 
     pub async fn swipe(&mut self, dir: Dir, mut stop: Pin<&mut impl Moment>) {

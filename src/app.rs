@@ -24,13 +24,9 @@ struct Opt {
 impl Opt {
     async fn run(self) {
         let mut stop = pin!(Until::new(pending()));
-        let mut game = Game::new(
-            (self.width, self.height).into(),
-            self.deterministic,
-            stop.as_mut(),
-        )
-        .await
-        .expect("尺寸错误");
+        let mut game =
+            Game::new((self.width, self.height).into(), self.deterministic).expect("尺寸错误");
+        game.init(stop.as_mut()).await;
         loop {
             // 清除此前的事件
             while !self.queue && poll(Duration::ZERO).expect("读取事件错误") {
