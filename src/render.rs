@@ -226,7 +226,7 @@ impl<W: Write> Renderer<W> {
             Ok(())
         };
         stop.or(anim).await?;
-        self.blocks(TICKS, blocks);
+        self.blocks(TICKS, blocks)?;
         Ok(())
     }
 }
