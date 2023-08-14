@@ -7,7 +7,7 @@ edition = "2021"
 
 [dependencies]
 clap = { version = "4.3.19", features = ["derive"] }
-crossterm = "0.26.1"
+crossterm = { version = "0.26.1", features = ["event-stream"] }
 derive_more = "0.99.17"
 itertools = "0.10.5"
 pin-project-lite = "0.2.12"

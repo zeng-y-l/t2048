@@ -68,18 +68,16 @@ impl<F: Future<Output = ()>> Future for UntilEnum<F> {
 #[cfg(test)]
 mod test {
     use crate::until::Until;
-    use smol::pin;
-    use std::cell::Cell;
+    use std::{cell::Cell, pin::pin};
 
     #[test]
     fn test() {
         smol::block_on(async {
             let x = Cell::new(0);
 
-            let fut = Until::new(async {
+            let mut fut = pin!(Until::new(async {
                 x.set(x.get() + 1);
-            });
-            pin!(fut);
+            }));
 
             assert_eq!(x.get(), 0);
             (&mut fut).await;

@@ -1,8 +1,8 @@
 use crate::{game::Game, geometry::Dir, until::Until};
 use clap::Parser;
 use crossterm::event::{poll, read, Event, KeyCode, KeyEventKind};
-use smol::{future::pending, pin};
-use std::time::Duration;
+use smol::prelude::*;
+use std::{future::pending, pin::pin, time::Duration};
 
 #[derive(Parser)]
 #[command(about = "2048 的 TUI 界面", author = "ZengYL")]
@@ -23,8 +23,7 @@ struct Opt {
 
 impl Opt {
     async fn run(self) {
-        let stop = Until::new(pending());
-        pin!(stop);
+        let mut stop = pin!(Until::new(pending()));
         let mut game = Game::new(
             (self.width, self.height).into(),
             self.deterministic,
