@@ -1,6 +1,7 @@
-use crate::{game::Game, geometry::Dir};
+use crate::{game::Game, geometry::Dir, until::Until};
 use clap::Parser;
 use crossterm::event::{poll, read, Event, KeyCode, KeyEventKind};
+use smol::{future::pending, pin};
 use std::time::Duration;
 
 #[derive(Parser)]
@@ -22,9 +23,15 @@ struct Opt {
 
 impl Opt {
     async fn run(self) {
-        let mut game = Game::new((self.width, self.height).into(), self.deterministic)
-            .await
-            .expect("尺寸错误");
+        let stop = Until::new(pending());
+        pin!(stop);
+        let mut game = Game::new(
+            (self.width, self.height).into(),
+            self.deterministic,
+            stop.as_mut(),
+        )
+        .await
+        .expect("尺寸错误");
         loop {
             // 清除此前的事件
             while !self.queue && poll(Duration::ZERO).expect("读取事件错误") {
@@ -42,7 +49,7 @@ impl Opt {
                 KeyCode::Esc => break,
                 _ => continue,
             };
-            game.swipe(dir).await;
+            game.swipe(dir, stop.as_mut()).await;
         }
     }
 }

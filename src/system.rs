@@ -1,8 +1,11 @@
 //! 参见[`System`]
 
-use crate::{block::Block, board::World, geometry::Coord, level::Level, render::Renderer};
+use crate::{
+    block::Block, board::World, geometry::Coord, level::Level, render::Renderer, until::Moment,
+};
 use itertools::Itertools;
 use slotmap::{new_key_type, SlotMap};
+use std::pin::Pin;
 
 new_key_type!(
     pub struct BlockID;
@@ -38,14 +41,14 @@ impl System {
     ///
     /// 显示动画，并更新状态。可以控制是否执行块的生成。
     /// 不执行删除。
-    pub async fn run(&mut self, spawn: bool) {
+    pub async fn run(&mut self, spawn: bool, stop: Pin<&mut impl Moment>) {
         let blocks = self
             .block
             .values_mut()
             .filter(|block| spawn || !block.is_new())
             .collect_vec();
         self.renderer
-            .anim_blocks(blocks.iter().map(|block| &**block))
+            .anim_blocks(blocks.iter().map(|block| &**block), stop)
             .await
             .expect("显示失败");
         blocks.into_iter().for_each(Block::run);

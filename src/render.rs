@@ -1,4 +1,4 @@
-use crate::{block::Block, geometry::Coord, level::Level};
+use crate::{block::Block, geometry::Coord, level::Level, until::Moment};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     style::{Color, ContentStyle, PrintStyledContent, StyledContent, Stylize},
@@ -10,6 +10,7 @@ use smol::{prelude::*, Timer};
 use std::{
     io::{stdout, StdoutLock, Write},
     iter::once,
+    pin::Pin,
     time::Duration,
 };
 
@@ -211,12 +212,22 @@ impl<W: Write> Renderer<W> {
     pub async fn anim_blocks<'a>(
         &mut self,
         blocks: impl Iterator<Item = &'a Block> + Clone,
+        stop: Pin<&mut impl Moment>,
     ) -> Result<()> {
-        Timer::interval(INTERVAL)
-            .take(1 + TICKS as usize)
-            .enumerate()
-            .try_for_each(|(tick, _)| self.blocks(tick as i32, blocks.clone()))
-            .await
+        let stop = async {
+            stop.await;
+            Result::Ok(()) // type hint
+        };
+        let anim = async {
+            for tick in 0..TICKS {
+                self.blocks(tick, blocks.clone())?;
+                Timer::after(INTERVAL).await;
+            }
+            Ok(())
+        };
+        stop.or(anim).await?;
+        self.blocks(TICKS, blocks);
+        Ok(())
     }
 }
 
