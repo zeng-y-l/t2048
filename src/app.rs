@@ -1,8 +1,8 @@
 use crate::{game::Game, geometry::Dir, until::Until};
 use clap::Parser;
-use crossterm::event::{poll, read, Event, KeyCode, KeyEventKind};
+use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
 use smol::prelude::*;
-use std::{future::pending, pin::pin, time::Duration};
+use std::{future::pending, pin::pin};
 
 #[derive(Parser)]
 #[command(about = "2048 的 TUI 界面", author = "ZengYL")]
@@ -27,22 +27,26 @@ impl Opt {
         let mut game =
             Game::new((self.width, self.height).into(), self.deterministic).expect("尺寸错误");
         game.init(stop.as_mut()).await;
+
+        let mut input = EventStream::new()
+            .filter_map(|e| match e.expect("读取事件错误") {
+                Event::Key(e) => Some(e),
+                _ => None,
+            })
+            .filter(|e| KeyEventKind::Press == e.kind)
+            .filter_map(|e| match e.code {
+                KeyCode::Up => Some(Some(Dir::Up)),
+                KeyCode::Down => Some(Some(Dir::Down)),
+                KeyCode::Left => Some(Some(Dir::Left)),
+                KeyCode::Right => Some(Some(Dir::Right)),
+                KeyCode::Esc => Some(None),
+                _ => None,
+            });
+
         loop {
-            // 清除此前的事件
-            while !self.queue && poll(Duration::ZERO).expect("读取事件错误") {
-                read().expect("读取事件错误");
-            }
-            let code = match read().expect("读取事件错误") {
-                Event::Key(e) if KeyEventKind::Press == e.kind => e.code,
-                _ => continue,
-            };
-            let dir = match code {
-                KeyCode::Up => Dir::Up,
-                KeyCode::Down => Dir::Down,
-                KeyCode::Left => Dir::Left,
-                KeyCode::Right => Dir::Right,
-                KeyCode::Esc => break,
-                _ => continue,
+            let dir = match input.next().await.expect("没有事件") {
+                Some(dir) => dir,
+                None => break,
             };
             game.swipe(dir, stop.as_mut()).await;
         }
