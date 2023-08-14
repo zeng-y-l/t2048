@@ -44,7 +44,7 @@ impl<F: Future<Output = ()>> Moment for Until<F> {}
 
 #[cfg(test)]
 mod test {
-    use crate::until::Until;
+    use crate::moment::Until;
     use std::{cell::Cell, pin::pin};
 
     #[test]

@@ -1,4 +1,4 @@
-use crate::{game::Game, geometry::Dir, until::Until};
+use crate::{game::Game, geometry::Dir, moment::Until};
 use clap::Parser;
 use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
 use smol::prelude::*;
