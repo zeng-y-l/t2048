@@ -10,6 +10,7 @@ clap = { version = "4.3.19", features = ["derive"] }
 crossterm = { version = "0.26.1", features = ["event-stream"] }
 derive_more = "0.99.17"
 itertools = "0.10.5"
+oneshot = "0.1.5"
 pin-project-lite = "0.2.12"
 rand = "0.8.5"
 rand_pcg = "0.3.1"
