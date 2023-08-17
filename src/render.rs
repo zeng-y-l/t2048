@@ -3,12 +3,12 @@ use crossterm::{
     cursor::{Hide, MoveTo, Show},
     style::{Color, ContentStyle, PrintStyledContent, StyledContent, Stylize},
     terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
-    QueueableCommand, Result,
+    QueueableCommand,
 };
 use itertools::repeat_n;
 use smol::{prelude::*, Timer};
 use std::{
-    io::{stdout, StdoutLock, Write},
+    io::{stdout, Result, StdoutLock, Write},
     iter::once,
     pin::Pin,
     time::Duration,
