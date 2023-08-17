@@ -4,7 +4,7 @@ use crate::{
     moment::Moment,
     system::{BlockID, System},
 };
-use itertools::Either::{self, Left, Right};
+use either::{Either, Left, Right};
 use rand::{rngs::OsRng, SeedableRng};
 use rand_pcg::Pcg64Mcg;
 use rand_seeder::Seeder;

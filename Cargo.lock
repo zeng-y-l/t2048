@@ -1086,6 +1086,7 @@ dependencies = [
  "clap",
  "crossterm",
  "derive_more",
+ "either",
  "itertools",
  "oneshot",
  "pin-project-lite",

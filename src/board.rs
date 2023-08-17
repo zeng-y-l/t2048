@@ -4,10 +4,8 @@ use crate::{
     geometry::{Coord, Dir},
     level::Level,
 };
-use itertools::{
-    Either::{Left, Right},
-    Itertools,
-};
+use either::{Left, Right};
+use itertools::Itertools;
 #[cfg(test)]
 use proptest::prelude::*;
 use rand::prelude::*;
