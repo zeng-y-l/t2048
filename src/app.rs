@@ -22,13 +22,18 @@ struct Opt {
     deterministic: Option<u128>,
 }
 
+enum Action {
+    Swipe(Dir),
+    Quit,
+}
+
 fn channel() -> (oneshot::Sender<()>, impl Moment) {
     let (s, r) = oneshot::channel();
     let r = Until::new(async { r.await.expect("接收失败") });
     (s, r)
 }
 
-fn input() -> impl Stream<Item = Option<Dir>> {
+fn input() -> impl Stream<Item = Action> {
     EventStream::new()
         .filter_map(|e| match e.expect("读取事件错误") {
             Event::Key(e) => Some(e),
@@ -36,11 +41,11 @@ fn input() -> impl Stream<Item = Option<Dir>> {
         })
         .filter(|e| KeyEventKind::Press == e.kind)
         .filter_map(|e| match e.code {
-            KeyCode::Up => Some(Some(Dir::Up)),
-            KeyCode::Down => Some(Some(Dir::Down)),
-            KeyCode::Left => Some(Some(Dir::Left)),
-            KeyCode::Right => Some(Some(Dir::Right)),
-            KeyCode::Esc => Some(None),
+            KeyCode::Up => Some(Action::Swipe(Dir::Up)),
+            KeyCode::Down => Some(Action::Swipe(Dir::Down)),
+            KeyCode::Left => Some(Action::Swipe(Dir::Left)),
+            KeyCode::Right => Some(Action::Swipe(Dir::Right)),
+            KeyCode::Esc => Some(Action::Quit),
             _ => None,
         })
 }
@@ -64,8 +69,8 @@ impl Opt {
                 dir
             };
             let dir = match zip(input, anim).await.0 {
-                Some(dir) => dir,
-                None => break,
+                Action::Swipe(dir) => dir,
+                Action::Quit => break,
             };
 
             let (s, r) = channel();

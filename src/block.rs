@@ -6,7 +6,7 @@ pub struct Block {
     state: State,
 }
 
-pub enum State {
+enum State {
     New,
     Old { to: Coord, will_remove: bool },
 }
