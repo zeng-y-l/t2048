@@ -6,7 +6,7 @@ use crate::{
 use clap::Parser;
 use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
 use smol::{future::zip, prelude::*};
-use std::pin::pin;
+use std::{future::ready, pin::pin};
 
 #[derive(Parser)]
 #[command(about = "2048 的 TUI 界面", author = "ZengYL")]
@@ -24,6 +24,7 @@ struct Opt {
 
 enum Action {
     Swipe(Dir),
+    Undo,
     Quit,
 }
 
@@ -45,6 +46,7 @@ fn input() -> impl Stream<Item = Action> {
             KeyCode::Down => Some(Action::Swipe(Dir::Down)),
             KeyCode::Left => Some(Action::Swipe(Dir::Left)),
             KeyCode::Right => Some(Action::Swipe(Dir::Right)),
+            KeyCode::Char('u') => Some(Action::Undo),
             KeyCode::Esc => Some(Action::Quit),
             _ => None,
         })
@@ -68,16 +70,21 @@ impl Opt {
                 stop_s.send(()).expect("发送失败");
                 dir
             };
-            let dir = match zip(input, anim).await.0 {
-                Action::Swipe(dir) => dir,
-                Action::Quit => break,
-            };
+            let action = zip(input, anim).await.0;
 
             let (s, r) = channel();
             stop_s = s;
             stop_r.set(r);
+            let stop = stop_r.as_mut();
 
-            anim = game.swipe(dir, stop_r.as_mut()).boxed_local();
+            anim = match action {
+                Action::Swipe(dir) => game.swipe(dir, stop).boxed_local(),
+                Action::Undo => match game.undo(stop) {
+                    Some(anim) => anim.boxed_local(),
+                    None => ready(()).boxed_local(),
+                },
+                Action::Quit => break,
+            };
         }
     }
 }
