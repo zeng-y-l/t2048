@@ -8,11 +8,12 @@ use either::{Either, Left, Right};
 use rand::{rngs::OsRng, SeedableRng};
 use rand_pcg::Pcg64Mcg;
 use rand_seeder::Seeder;
-use std::pin::Pin;
+use std::{future::Future, pin::Pin};
 
 pub struct Game {
     board: Board<BlockID>,
     system: System,
+    history: Vec<Board<()>>,
     rng: Either<Pcg64Mcg, u128>,
 }
 
@@ -26,6 +27,7 @@ impl Game {
         Some(Self {
             board: Board::new(size)?,
             system: System::new(size),
+            history: vec![],
             rng: seed.map_or_else(|| Left(new_rng()), Right),
         })
     }
@@ -38,8 +40,10 @@ impl Game {
     }
 
     pub async fn swipe(&mut self, dir: Dir, mut stop: Pin<&mut impl Moment>) {
+        let prev = self.board.clone_to(&mut ());
         self.board.swipe(dir, &mut self.system);
         if self.system.move_effect() {
+            self.history.push(prev);
             self.system.run(false, stop.as_mut()).await;
             if self.system.spawn_effect() {
                 self.system.run(true, stop.as_mut()).await;
@@ -51,6 +55,16 @@ impl Game {
             self.system
                 .show_score(self.board.score(), !self.board.cont());
         }
+    }
+
+    pub fn undo<'a>(
+        &'a mut self,
+        stop: Pin<&'a mut impl Moment>,
+    ) -> Option<impl Future<Output = ()> + 'a> {
+        let prev = self.history.pop()?;
+        self.system.clear();
+        self.board = prev.clone_to(&mut self.system);
+        Some(self.system.run(true, stop))
     }
 
     fn spawn(&mut self) -> bool {

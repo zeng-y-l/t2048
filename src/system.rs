@@ -62,6 +62,11 @@ impl System {
     pub fn do_remove(&mut self) {
         self.block.retain(|_, block| !block.will_remove());
     }
+
+    /// 清除一切块。不会显示
+    pub fn clear(&mut self) {
+        self.block.clear()
+    }
 }
 
 impl World for System {
