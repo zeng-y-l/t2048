@@ -13,7 +13,6 @@ new_key_type!(
 
 /// 管理方块，并控制显示的上层逻辑。同时可连通盘面逻辑。
 pub struct System {
-    score: u64,
     size: Coord,
     renderer: Renderer,
     block: SlotMap<BlockID, Block>,
@@ -22,7 +21,6 @@ pub struct System {
 impl System {
     pub fn new(size: Coord) -> Self {
         Self {
-            score: 0,
             size,
             renderer: Renderer::new(size).expect("初始化失败"),
             block: SlotMap::with_key(),
@@ -54,9 +52,9 @@ impl System {
         blocks.into_iter().for_each(Block::run);
     }
 
-    pub fn show_score(&mut self, over: bool) {
+    pub fn show_score(&mut self, score: u64, over: bool) {
         self.renderer
-            .score(self.size, self.score, over)
+            .score(self.size, score, over)
             .expect("显示分数失败");
     }
 
@@ -78,7 +76,6 @@ impl World for System {
         block.to(dst);
         if eliminate {
             block.eliminate();
-            self.score += block.level.get().expect("分数太高").get();
         }
     }
 }

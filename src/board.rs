@@ -20,6 +20,7 @@ use std::{
 /// 更不包括动画、渲染、响应用户操作等。
 #[derive(Debug)]
 pub struct Board<E> {
+    score: u64,
     cols: NonZeroUsize,
     /// 长度必然为列数乘以行数，非空
     cells: Box<[Option<(Level, E)>]>,
@@ -78,6 +79,7 @@ impl<E: Copy> Board<E> {
     pub fn new(Coord { x, y }: Coord) -> Option<Self> {
         (y > 0).then_some(())?;
         Some(Self {
+            score: 0,
             cols: x.try_into().ok()?,
             cells: vec![None; x * y].into_boxed_slice(),
         })
@@ -113,7 +115,9 @@ impl<E: Copy> Board<E> {
                     }
                     Right((level, src)) => {
                         for src in &src {
-                            world.swipe(unwrap(src).1, dst.0, true);
+                            let (level, block) = unwrap(src);
+                            self.score += level.get().expect("分数太高").get();
+                            world.swipe(block, dst.0, true);
                             src.set(None);
                         }
                         dst.1.set(Some((level, world.spawn(dst.0, level))));
@@ -128,6 +132,10 @@ impl<E> Board<E> {
     fn size(&self) -> Coord {
         let cols = self.cols.get();
         Coord::new(cols, self.cells.len() / cols)
+    }
+
+    pub fn score(&self) -> u64 {
+        self.score
     }
 
     fn get_cell(&self, coord: Coord) -> &Option<(Level, E)> {
@@ -179,6 +187,7 @@ impl<E> Board<E> {
 
     pub fn clone_to<W: World>(&self, world: &mut W) -> Board<W::Block> {
         let mut board = Board::new(self.size()).unwrap();
+        board.score = self.score;
         self.iter_coords()
             .filter_map(|coord| Some((coord, self.get(coord)?)))
             .for_each(|(coord, level)| {
@@ -206,6 +215,7 @@ impl<E: std::fmt::Debug + Arbitrary> Arbitrary for Board<E> {
                 (Just(cols), prop::collection::vec(element, size..=size))
             })
             .prop_map(|(cols, cells)| Self {
+                score: 0,
                 cols: cols.try_into().unwrap(),
                 cells: cells.into_boxed_slice(),
             })
@@ -230,6 +240,7 @@ mod test {
     #[test]
     fn lines() {
         let board = Board {
+            score: 0,
             cols: 3.try_into().unwrap(),
             cells: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(new).into(),
         };
@@ -250,6 +261,7 @@ mod test {
     #[test]
     fn swipe() {
         let mut board = Board {
+            score: 0,
             cols: 3.try_into().unwrap(),
             cells: [
                 new(1),
@@ -291,6 +303,7 @@ mod test {
     fn cont() {
         let cont = |cells: [_; 4]| {
             Board {
+                score: 0,
                 cols: 2.try_into().unwrap(),
                 cells: cells.into(),
             }

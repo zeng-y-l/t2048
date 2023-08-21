@@ -32,7 +32,7 @@ impl Game {
 
     /// 创建之后应当调用，不要多次调用
     pub async fn init(&mut self, stop: Pin<&mut impl Moment>) {
-        self.system.show_score(false);
+        self.system.show_score(self.board.score(), false);
         self.spawn();
         self.system.run(true, stop).await;
     }
@@ -48,7 +48,8 @@ impl Game {
             if self.spawn() {
                 self.system.run(true, stop).await;
             }
-            self.system.show_score(!self.board.cont());
+            self.system
+                .show_score(self.board.score(), !self.board.cont());
         }
     }
 
