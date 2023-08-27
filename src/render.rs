@@ -14,8 +14,8 @@ use std::{
     time::Duration,
 };
 
-const TITLE: [&str; 2] = ["2048 by ZengYL", "Arrow = swipe, ESC = exit"];
-const TITLE_H: u16 = TITLE.len() as u16 + 2;
+const TITLE: &str = "2048 by ZengYL";
+const TITLE_H: u16 = 3;
 const SCORE_H: u16 = 3;
 const HEADER_H: u16 = TITLE_H + SCORE_H;
 const BLOCK_H: u16 = 3;
@@ -29,7 +29,7 @@ const INTERVAL: Duration = Duration::from_millis(10);
 const DARK_BG_C: Color = rgb(0x3C3A32);
 const TXT_C: Color = rgb(0x776E65);
 const TXT_WHITE_C: Color = rgb(0xF9F6F2);
-const TITLE_BG_C: Color = rgb(0xFAF8EF);
+const TITLE_BG_C: Color = rgb(0xFFDD77);
 const OVER_BG_C: Color = rgb(0xF75E3E);
 const BOARD_GAP_C: Color = rgb(0x948371);
 const BOARD_BG_C: Color = rgb(0xADA090);
@@ -82,9 +82,8 @@ fn width(size: Coord) -> u16 {
 fn init(writer: &mut impl Write, size: Coord) -> Result<()> {
     let width = width(size);
     let title = {
-        let [t1, t2] = TITLE;
         let w = width as usize - 2;
-        format!("  {s:w$}\n  {t1:w$}\n  {t2:w$}\n  {s:w$}\n", s = "")
+        format!("  {s:w$}\n  {TITLE:w$}\n  {s:w$}\n", s = "")
     };
 
     writer
