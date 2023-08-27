@@ -1,6 +1,7 @@
 use crate::{
     board::Board,
     geometry::{Coord, Dir},
+    history::History,
     moment::Moment,
     system::{BlockID, System},
 };
@@ -13,7 +14,7 @@ use std::{future::Future, pin::Pin};
 pub struct Game {
     board: Board<BlockID>,
     system: System,
-    history: Vec<Board<()>>,
+    history: History<Board<()>>,
     rng: Either<Pcg64Mcg, u128>,
 }
 
@@ -23,11 +24,11 @@ fn new_rng() -> Pcg64Mcg {
 
 impl Game {
     /// 如果总面积为零，则返回空。
-    pub fn new(size: Coord, seed: Option<u128>) -> Option<Self> {
+    pub fn new(size: Coord, max_hist: usize, seed: Option<u128>) -> Option<Self> {
         Some(Self {
             board: Board::new(size)?,
             system: System::new(size),
-            history: vec![],
+            history: History::new(max_hist),
             rng: seed.map_or_else(|| Left(new_rng()), Right),
         })
     }

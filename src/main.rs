@@ -3,6 +3,7 @@ mod block;
 mod board;
 mod game;
 mod geometry;
+mod history;
 mod level;
 mod moment;
 mod render;
