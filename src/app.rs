@@ -9,7 +9,10 @@ use smol::{future::zip, prelude::*};
 use std::{future::ready, pin::pin};
 
 #[derive(Parser)]
-#[command(about = "2048 的 TUI 界面", author = "ZengYL")]
+#[command(version, author)]
+/// 2048 的 TUI 界面
+///
+/// 方向键以滑动。Esc 以退出。u 键以撤销。
 struct Opt {
     /// 格子列数
     #[arg(short = 'W', long, default_value_t = 4)]
