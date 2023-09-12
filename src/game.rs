@@ -40,10 +40,14 @@ impl Game {
         self.system.run(true, stop).await;
     }
 
-    pub async fn swipe(&mut self, dir: Dir, mut stop: Pin<&mut impl Moment>) {
+    pub fn swipe<'a>(
+        &'a mut self,
+        dir: Dir,
+        mut stop: Pin<&'a mut impl Moment>,
+    ) -> Option<impl Future<Output = ()> + 'a> {
         let prev = self.board.clone_to(&mut ());
         self.board.swipe(dir, &mut self.system);
-        if self.system.move_effect() {
+        self.system.move_effect().then_some(async {
             self.history.push(prev);
             self.system.run(false, stop.as_mut()).await;
             if self.system.spawn_effect() {
@@ -53,9 +57,8 @@ impl Game {
             if self.spawn() {
                 self.system.run(true, stop).await;
             }
-            self.system
-                .show_score(self.board.score(), !self.board.cont());
-        }
+            self.show_score();
+        })
     }
 
     pub fn undo<'a>(
@@ -65,7 +68,13 @@ impl Game {
         let prev = self.history.pop()?;
         self.system.clear();
         self.board = prev.clone_to(&mut self.system);
+        self.show_score();
         Some(self.system.run(true, stop))
+    }
+
+    fn show_score(&mut self) {
+        self.system
+            .show_score(self.board.score(), !self.board.cont());
     }
 
     fn spawn(&mut self) -> bool {

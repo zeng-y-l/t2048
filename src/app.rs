@@ -5,7 +5,10 @@ use crate::{
 };
 use clap::Parser;
 use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
-use smol::{future::zip, prelude::*};
+use smol::{
+    future::{zip, FutureExt},
+    prelude::*,
+};
 use std::{future::ready, pin::pin};
 
 #[derive(Parser)]
@@ -88,13 +91,11 @@ impl Opt {
             let stop = stop_r.as_mut();
 
             anim = match action {
-                Action::Swipe(dir) => game.swipe(dir, stop).boxed_local(),
-                Action::Undo => match game.undo(stop) {
-                    Some(anim) => anim.boxed_local(),
-                    None => ready(()).boxed_local(),
-                },
+                Action::Swipe(dir) => game.swipe(dir, stop).map(FutureExt::boxed_local),
+                Action::Undo => game.undo(stop).map(FutureExt::boxed_local),
                 Action::Quit => break,
-            };
+            }
+            .unwrap_or_else(|| ready(()).boxed_local());
         }
     }
 }

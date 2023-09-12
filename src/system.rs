@@ -65,7 +65,7 @@ impl System {
 
     /// 清除一切块。不会显示
     pub fn clear(&mut self) {
-        self.block.clear()
+        self.block.clear();
     }
 }
 
