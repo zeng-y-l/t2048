@@ -7,13 +7,13 @@ authors = ["ZengYL <zeng-y-l@qq.com>"]
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-clap = { version = "4.3.19", features = ["derive"] }
+clap = { version = "4.4.3", features = ["derive"] }
 crossterm = { version = "0.27.0", features = ["event-stream"] }
 derive_more = "0.99.17"
 either = "1.9.0"
 itertools = "0.11.0"
-oneshot = "0.1.5"
-pin-project-lite = "0.2.12"
+oneshot = "0.1.6"
+pin-project-lite = "0.2.13"
 rand = "0.8.5"
 rand_pcg = "0.3.1"
 rand_seeder = "0.2.3"
@@ -22,4 +22,4 @@ smol = "1.3.0"
 
 [dev-dependencies]
 proptest = "1.2.0"
-proptest-derive = "0.3.0"
+proptest-derive = "0.4.0"
