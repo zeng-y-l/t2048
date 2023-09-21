@@ -1,4 +1,5 @@
 mod app;
+mod array2d;
 mod block;
 mod board;
 mod game;
@@ -7,6 +8,7 @@ mod history;
 mod level;
 mod moment;
 mod render;
+mod repr;
 mod system;
 
 fn main() {
