@@ -91,7 +91,7 @@ impl Opt {
             let stop = stop_r.as_mut();
 
             anim = match action {
-                Action::Swipe(dir) => game.swipe(dir, stop).map(FutureExt::boxed_local),
+                Action::Swipe(dir) => Some(game.swipe(dir, stop).boxed_local()),
                 Action::Undo => game.undo(stop).map(FutureExt::boxed_local),
                 Action::Quit => break,
             }

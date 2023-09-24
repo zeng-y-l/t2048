@@ -1,6 +1,7 @@
 //! 参见[`Board`]
 
 use crate::{
+    array2d::Array2D,
     geometry::{Coord, Dir},
     level::Level,
 };
@@ -11,38 +12,32 @@ use proptest::prelude::*;
 use rand::prelude::*;
 use std::{
     cell::Cell,
+    fmt::Debug,
     hash::{Hash, Hasher},
-    num::NonZeroUsize,
 };
 
-/// 盘面的基本操作，如滑动、生成。
-/// 不包括逻辑，如判断是否生成、加分。
-/// 更不包括动画、渲染、响应用户操作等。
+/// 盘面的基本操作，如滑动、生成、加分。
+/// 不包括动画、渲染、响应用户操作等。
 #[derive(Debug)]
-pub struct Board<E> {
+pub struct Board<'a, E> {
     score: u64,
-    cols: NonZeroUsize,
-    /// 长度必然为列数乘以行数，非空
-    cells: Box<[Option<(Level, E)>]>,
+    cells: Array2D<'a, Option<(Level, E)>>,
 }
 
 /// 只哈希盘面内容
-impl<E> Hash for Board<E> {
+impl<E> Hash for Board<'_, E> {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.cols.hash(state);
-        for ele in &*self.cells {
-            ele.as_ref().map(|(l, _)| l).hash(state);
-        }
+        self.iter_cells().for_each(|ele| ele.hash(state));
     }
 }
 
 /// 只判断盘面内容
-impl<E> PartialEq for Board<E> {
+impl<E> PartialEq for Board<'_, E> {
     fn eq(&self, other: &Self) -> bool {
-        self.cols == other.cols && self.iter_cells().eq(other.iter_cells())
+        self.cells.size() == self.cells.size() && self.iter_cells().eq(other.iter_cells())
     }
 }
-impl<E> Eq for Board<E> {}
+impl<E> Eq for Board<'_, E> {}
 
 pub trait World {
     type Block: Copy;
@@ -50,38 +45,12 @@ pub trait World {
     fn swipe(&mut self, block: Self::Block, dst: Coord, eliminate: bool);
 }
 
-fn iter_lines(
-    size: Coord,
-    dir: Dir,
-) -> impl Iterator<Item = impl Iterator<Item = Coord> + Clone> + Clone {
-    let step = |dir: Dir| move |&coord: &_| coord + dir;
-    // 每行的开头
-    let head = {
-        let order = dir.axis().rotate().face(dir.positive());
-        let rows = size[order.axis()];
-        let start = if dir.positive() {
-            Coord::new(0, 0)
-        } else {
-            size - Coord::new(1, 1)
-        };
-        std::iter::successors(Some(start), step(order)).take(rows)
-    };
-    let cols = size[dir.axis()];
-    head.map(move |head| std::iter::successors(Some(head), step(dir)).take(cols))
-}
-
-fn get_index(size: Coord, Coord { x, y }: Coord) -> Option<usize> {
-    (x < size.x && y < size.y).then_some(x + y * size.x)
-}
-
-impl<E: Copy> Board<E> {
+impl<E: Copy> Board<'_, E> {
     /// 输入其尺寸。如果总面积为零，则返回空。
-    pub fn new(Coord { x, y }: Coord) -> Option<Self> {
-        (y > 0).then_some(())?;
+    pub fn new(size: Coord) -> Option<Self> {
         Some(Self {
             score: 0,
-            cols: x.try_into().ok()?,
-            cells: vec![None; x * y].into_boxed_slice(),
+            cells: Array2D::new(size, None)?,
         })
     }
 
@@ -90,10 +59,8 @@ impl<E: Copy> Board<E> {
         // 我不想用`RefCell`。为此，我精心设计了结构，将只依赖大小而不依赖内容的方法提取。
         // 于此，得以在局部使用`Cell`，使用迭代器漂亮地编程，并在全局保持漂亮的可变性，还没有开销。
         let dir = dir.reverse(); // 朝北划则聚于北，坐北而朝南
-        let size = self.size();
-        let cells = Cell::from_mut(&mut *self.cells).as_slice_of_cells();
-        for line in iter_lines(size, dir) {
-            let line = line.map(|coord| (coord, &cells[get_index(size, coord).unwrap()]));
+        let cells = self.cells.as_cells();
+        for line in cells.enum_lines(dir) {
             let unwrap = |cell: &Cell<Option<_>>| cell.get().expect("格子为空");
             // 非空部分
             let compact = line.clone().map(|(_, c)| c).filter(|c| c.get().is_some());
@@ -128,34 +95,26 @@ impl<E: Copy> Board<E> {
     }
 }
 
-impl<E> Board<E> {
-    fn size(&self) -> Coord {
-        let cols = self.cols.get();
-        Coord::new(cols, self.cells.len() / cols)
-    }
-
+impl<E> Board<'_, E> {
     pub fn score(&self) -> u64 {
         self.score
     }
 
-    fn get_cell(&self, coord: Coord) -> &Option<(Level, E)> {
-        &self.cells[get_index(self.size(), coord).expect("不在范围内")]
-    }
-
-    fn get_cell_mut(&mut self, coord: Coord) -> &mut Option<(Level, E)> {
-        &mut self.cells[get_index(self.size(), coord).expect("不在范围内")]
-    }
-
     pub fn get(&self, coord: Coord) -> Option<Level> {
-        self.get_cell(coord).as_ref().map(|&(l, _)| l)
+        self.cells[coord].as_ref().map(|&(l, _)| l)
     }
 
     fn iter_coords(&self) -> impl Iterator<Item = Coord> {
-        iter_lines(self.size(), Dir::Down /* 随意指定的方向 */).flatten()
+        self.cells
+            .walk_lines(Dir::Right /* 随意指定的方向 */)
+            .flatten()
     }
 
     fn iter_cells(&self) -> impl Iterator<Item = Option<Level>> + '_ {
-        self.cells.iter().map(|c| c.as_ref().map(|&(l, _)| l))
+        self.cells
+            .raw_data()
+            .iter()
+            .map(|c| c.as_ref().map(|&(l, _)| l))
     }
 
     pub fn spawn(&mut self, world: &mut impl World<Block = E>, rng: &mut impl Rng) -> bool {
@@ -168,30 +127,31 @@ impl<E> Board<E> {
             let level = Level {
                 exp: exp.try_into().unwrap(),
             };
-            *self.get_cell_mut(coord) = Some((level, world.spawn(coord, level)));
+            self.cells[coord] = Some((level, world.spawn(coord, level)));
         }
         coord.is_some()
     }
 
     /// 判断能否继续游戏
     pub fn cont(&self) -> bool {
-        iter_lines(self.size(), Dir::Down)
-            .chain(iter_lines(self.size(), Dir::Right))
+        self.cells
+            .iter_lines(Dir::Down)
+            .chain(self.cells.iter_lines(Dir::Right))
             .any(|line| {
-                line.map(|coord| self.get(coord))
+                line.map(Option::as_ref)
                     .tuple_windows()
-                    .map(|(x, y)| Some(x? == y?))
+                    .map(|(x, y)| Some(x?.0 == y?.0))
                     .any(|eq| eq.unwrap_or(true))
             })
     }
 
-    pub fn clone_to<W: World>(&self, world: &mut W) -> Board<W::Block> {
-        let mut board = Board::new(self.size()).unwrap();
+    pub fn clone_to<'a, W: World>(&self, world: &mut W) -> Board<'a, W::Block> {
+        let mut board = Board::new(self.cells.size()).unwrap();
         board.score = self.score;
         self.iter_coords()
             .filter_map(|coord| Some((coord, self.get(coord)?)))
             .for_each(|(coord, level)| {
-                *board.get_cell_mut(coord) = Some((level, world.spawn(coord, level)));
+                board.cells[coord] = Some((level, world.spawn(coord, level)));
             });
         board
     }
@@ -203,21 +163,16 @@ impl World for () {
     fn swipe(&mut self, _block: Self::Block, _dst: Coord, _eliminate: bool) {}
 }
 
+/// 由于带有生命周期泛型，无法 derive，只好手动实现
 #[cfg(test)]
-impl<E: std::fmt::Debug + Arbitrary> Arbitrary for Board<E> {
+impl<'a, E: Debug + Arbitrary + 'static> Arbitrary for Board<'a, E> {
     type Parameters = ();
     type Strategy = BoxedStrategy<Self>;
     fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
-        ((1..10usize), (1..10usize))
-            .prop_map(|(cols, rows)| (cols, cols * rows))
-            .prop_flat_map(|(cols, size)| {
-                let element = any::<Option<(Level, E)>>();
-                (Just(cols), prop::collection::vec(element, size..=size))
-            })
-            .prop_map(|(cols, cells)| Self {
-                score: 0,
-                cols: cols.try_into().unwrap(),
-                cells: cells.into_boxed_slice(),
+        any::<(u64, Array2D<'static, Option<(Level, E)>>)>()
+            .prop_map(|(score, cells)| {
+                let cells = cells.vary();
+                Self { score, cells }
             })
             .boxed()
     }
@@ -241,13 +196,14 @@ mod test {
     fn lines() {
         let board = Board {
             score: 0,
-            cols: 3.try_into().unwrap(),
-            cells: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(new).into(),
+            cells: Array2D::from_iter([1, 2, 3, 4, 5, 6, 7, 8, 9].map(new).chunks(3)).unwrap(),
         };
         let asteq = |dir, res: [[_; 3]; 3]| {
             assert_eq!(
-                iter_lines(board.size(), dir)
-                    .map(|l| l.map(|coord| *board.get_cell(coord)).collect_vec())
+                board
+                    .cells
+                    .iter_lines(dir)
+                    .map(|l| l.copied().collect_vec())
                     .collect_vec(),
                 res.map(|l| l.map(new))
             );
@@ -262,26 +218,28 @@ mod test {
     fn swipe() {
         let mut board = Board {
             score: 0,
-            cols: 3.try_into().unwrap(),
-            cells: [
-                new(1),
-                None,
-                new(1),
-                new(2),
-                new(2),
-                new(2),
-                new(3),
-                new(3),
-                None,
-                new(3),
-                new(4),
-                new(3),
-            ]
-            .into(),
+            cells: Array2D::from_iter(
+                [
+                    new(1),
+                    None,
+                    new(1),
+                    new(2),
+                    new(2),
+                    new(2),
+                    new(3),
+                    new(3),
+                    None,
+                    new(3),
+                    new(4),
+                    new(3),
+                ]
+                .chunks(3),
+            )
+            .unwrap(),
         };
         board.swipe(Dir::Right, &mut ());
         assert_eq!(
-            *board.cells,
+            board.cells.raw_data(),
             [
                 None,
                 None,
@@ -304,8 +262,7 @@ mod test {
         let cont = |cells: [_; 4]| {
             Board {
                 score: 0,
-                cols: 2.try_into().unwrap(),
-                cells: cells.into(),
+                cells: Array2D::from_iter(cells.chunks(2)).unwrap(),
             }
             .cont()
         };
@@ -318,45 +275,7 @@ mod test {
 
     proptest!(
         #[test]
-        fn lines_fuzz(board: Board<i32>, dir: Dir) {
-            let size = board.size();
-            let l = iter_lines(size, dir)
-                .map(Itertools::collect_vec)
-                .collect_vec();
-            prop_assert!(l.iter().flatten().all_unique());
-            prop_assert_eq!(l.len(), size[dir.axis().rotate()]);
-            for l in l {
-                assert_eq!(l.len(), size[dir.axis()]);
-                for (&n, &p) in l.iter().skip(1).zip(&l) {
-                    prop_assert_eq!(p + dir, Some(n));
-                }
-                for e in l {
-                    prop_assert!(board.cells.len() > get_index(size, e).unwrap());
-                }
-            }
-        }
-
-        #[test]
-        fn swipe_fuzz(board: Board<Level>, dir: Dir) {
-            let size = board.size();
-            let l = iter_lines(size, dir)
-                .map(Itertools::collect_vec)
-                .collect_vec();
-            prop_assert!(l.iter().flatten().all_unique());
-            prop_assert_eq!(l.len(), size[dir.axis().rotate()]);
-            for l in l {
-                assert_eq!(l.len(), size[dir.axis()]);
-                for (&n, &p) in l.iter().skip(1).zip(&l) {
-                    prop_assert_eq!(p + dir, Some(n));
-                }
-                for e in l {
-                    prop_assert!(board.cells.len() > get_index(size, e).unwrap());
-                }
-            }
-        }
-
-        #[test]
-        fn cont_fuzz(mut board: Board<()>, dir: Dir) {
+        fn cont_fuzz(mut board: Board<'_, ()>, dir: Dir) {
             let cells = board.cells.clone();
             if !board.cont() {
                 board.swipe(dir, &mut ());
@@ -365,17 +284,17 @@ mod test {
         }
 
         #[test]
-        fn spawn_fuzz(mut board: Board<()>) {
-            let blank = board.cells.iter().filter(|x| x.is_none()).count();
+        fn spawn_fuzz(mut board: Board<'_, ()>) {
+            let blank = board.iter_cells().filter(Option::is_none).count();
             prop_assert_eq!(board.spawn(&mut (), &mut thread_rng()), blank > 0);
             prop_assert_eq!(
-                board.cells.iter().filter(|x| x.is_none()).count(),
+                board.iter_cells().filter(Option::is_none).count(),
                 blank.saturating_sub(1)
             );
         }
 
         #[test]
-        fn clone_fuzz(board: Board<()>) {
+        fn clone_fuzz(board: Board<'_, ()>) {
             prop_assert_eq!(board.clone_to(&mut ()), board);
         }
     );

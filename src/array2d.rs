@@ -1,12 +1,16 @@
-//! 参见[`Data2D`]
+//! 参见[`Data2D`]、[`Array2D`]、[`Slice2D`]、[`SliceMut2D`]
 
 use self::succ::{CoordReducer, IndexReducer, LineReducer, ZipReducer};
 use crate::{
     geometry::{Coord, Dir},
     repr::{BoxRepr, MutRepr, RefRepr, ReprMutUsz, ReprRefUsz, ReprUsz},
 };
+#[cfg(test)]
+use proptest::prelude::*;
 use std::{
     cell::Cell,
+    fmt::{self, Debug},
+    hash::{Hash, Hasher},
     num::NonZeroUsize,
     ops::{Index, IndexMut},
 };
@@ -27,12 +31,19 @@ pub struct Data2D<'a, T: 'a, R: ReprUsz> {
     data: R::WrapUsz<'a, [T]>,
 }
 
-pub type Array2D<T> = Data2D<'static, T, BoxRepr>;
+/// 其生命周期为泛型，而非 `'static`。
+///
+/// 这是因为 GAT 一定不变，不能是协变或逆变。
+/// 于是，要允许存储不是 `'static` 的数据，必须使用泛型。
+///
+/// 缺点是，在类型上，泛型必须一层层地传递上去。
+/// 实际使用时，包括 `impl`，通常可以省略。
+pub type Array2D<'a, T> = Data2D<'a, T, BoxRepr>;
 pub type Slice2D<'a, T> = Data2D<'a, T, RefRepr>;
 pub type SliceMut2D<'a, T> = Data2D<'a, T, MutRepr>;
 
-impl<T> Array2D<T> {
-    /// 如果是空的
+impl<T> Array2D<'_, T> {
+    /// 如果是空的就返回空
     pub fn new(size: Coord, val: T) -> Option<Self>
     where
         T: Clone,
@@ -43,38 +54,72 @@ impl<T> Array2D<T> {
             data: vec![val; size.x * size.y].into_boxed_slice(),
         })
     }
+
+    /// 如果是空的就返回空
+    pub fn from_iter<'a>(iter: impl IntoIterator<Item = &'a [T]>) -> Option<Self>
+    where
+        T: Clone + 'a,
+    {
+        let mut iter = iter.into_iter();
+        let mut data = iter.next()?.to_vec();
+        let cols = data.len();
+        (cols > 0).then_some(())?;
+
+        for row in iter {
+            (row.len() == cols).then_some(())?;
+            data.extend_from_slice(row);
+        }
+
+        Some(Self {
+            cols: NonZeroUsize::new(cols)?,
+            data: data.into_boxed_slice(),
+        })
+    }
+
+    /// 任意变化生命周期
+    ///
+    /// TODO：也许可以搞一个 `ReprOwn` trait
+    pub fn vary<'a>(self) -> Array2D<'a, T> {
+        Data2D {
+            cols: self.cols,
+            data: self.data,
+        }
+    }
 }
 
-impl<'a, T: 'a, R: ReprUsz> Data2D<'a, T, R> {
+impl<T, R: ReprUsz> Data2D<'_, T, R> {
     /// 即使返回 `Some`，也可能不存在对应下标
     fn get_index(&self, Coord { x, y }: Coord) -> Option<usize> {
         let cols = self.cols.get();
         (x < cols).then_some(x + y * cols)
     }
-
-    /// 输入有效，输出就有效
-    fn rec_index(&self, index: usize) -> Coord {
-        let cols = self.cols.get();
-        Coord::new(index % cols, index / cols)
-    }
 }
 
-impl<'a, T: 'a, R: ReprRefUsz> Data2D<'a, T, R> {
+impl<T, R: ReprRefUsz> Data2D<'_, T, R> {
     pub fn size(&self) -> Coord {
         let cols = self.cols.get();
-        Coord::new(cols, R::borrow_unsized(&self.data).len() / cols)
+        Coord::new(cols, self.raw_data().len() / cols)
     }
 
     pub fn get(&self, index: Coord) -> Option<&T> {
         let index = self.get_index(index)?;
-        R::borrow_unsized(&self.data).get(index)
+        self.raw_data().get(index)
     }
 
     pub fn borrow(&self) -> Slice2D<T> {
         Data2D {
             cols: self.cols,
-            data: R::borrow_unsized(&self.data),
+            data: self.raw_data(),
         }
+    }
+
+    fn rows(&self) -> impl Iterator<Item = &[T]> {
+        self.raw_data().chunks(self.cols.get())
+    }
+
+    /// 顺序不指定
+    pub fn raw_data(&self) -> &[T] {
+        R::borrow_unsized(&self.data)
     }
 
     fn lines<L: LineReducer>(
@@ -109,7 +154,7 @@ impl<'a, T: 'a, R: ReprRefUsz> Data2D<'a, T, R> {
         &self,
         dir: Dir,
     ) -> impl Iterator<Item = impl Iterator<Item = &T> + Clone + '_> + Clone + '_ {
-        let data = R::borrow_unsized(&self.data);
+        let data = self.raw_data();
         self.lines::<IndexReducer>(dir)
             .map(move |line| line.map(|idx| &data[idx]))
     }
@@ -118,29 +163,34 @@ impl<'a, T: 'a, R: ReprRefUsz> Data2D<'a, T, R> {
         &self,
         dir: Dir,
     ) -> impl Iterator<Item = impl Iterator<Item = (Coord, &T)> + Clone + '_> + Clone + '_ {
-        let data = R::borrow_unsized(&self.data);
+        let data = self.raw_data();
         self.lines::<ZipReducer<CoordReducer, IndexReducer>>(dir)
             .map(|line| line.map(|(c, idx)| (c, &data[idx])))
     }
 }
 
-impl<'a, T: 'a, R: ReprMutUsz> Data2D<'a, T, R> {
+impl<T, R: ReprMutUsz> Data2D<'_, T, R> {
+    /// 顺序不指定
+    pub fn raw_data_mut(&mut self) -> &mut [T] {
+        R::borrow_mut_unsized(&mut self.data)
+    }
+
     pub fn get_mut(&mut self, index: Coord) -> Option<&mut T> {
         let index = self.get_index(index)?;
-        R::borrow_mut_unsized(&mut self.data).get_mut(index)
+        self.raw_data_mut().get_mut(index)
     }
 
     pub fn as_cells(&mut self) -> Slice2D<Cell<T>> {
         Data2D {
             cols: self.cols,
-            data: Cell::from_mut(R::borrow_mut_unsized(&mut self.data)).as_slice_of_cells(),
+            data: Cell::from_mut(self.raw_data_mut()).as_slice_of_cells(),
         }
     }
 
     pub fn borrow_mut(&mut self) -> SliceMut2D<T> {
         Data2D {
             cols: self.cols,
-            data: R::borrow_mut_unsized(&mut self.data),
+            data: self.raw_data_mut(),
         }
     }
 }
@@ -157,17 +207,37 @@ where
     }
 }
 
-impl<'a, T: 'a, R: ReprRefUsz> Index<Coord> for Data2D<'a, T, R> {
+impl<T, R: ReprRefUsz> Index<Coord> for Data2D<'_, T, R> {
     type Output = T;
     fn index(&self, index: Coord) -> &Self::Output {
         self.get(index).expect("下标不存在")
     }
 }
-impl<'a, T: 'a, R: ReprMutUsz> IndexMut<Coord> for Data2D<'a, T, R> {
+impl<T, R: ReprMutUsz> IndexMut<Coord> for Data2D<'_, T, R> {
     fn index_mut(&mut self, index: Coord) -> &mut Self::Output {
         self.get_mut(index).expect("下标不存在")
     }
 }
+
+impl<T: Debug, R: ReprRefUsz> Debug for Data2D<'_, T, R> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.rows()).finish()
+    }
+}
+
+impl<T: Hash, R: ReprRefUsz> Hash for Data2D<'_, T, R> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.cols.hash(state);
+        self.raw_data().hash(state);
+    }
+}
+
+impl<T: PartialEq, R: ReprRefUsz> PartialEq for Data2D<'_, T, R> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cols == other.cols && self.raw_data() == other.raw_data()
+    }
+}
+impl<T: Eq, R: ReprRefUsz> Eq for Data2D<'_, T, R> {}
 
 mod succ {
     use crate::geometry::{Coord, Dir};
@@ -233,9 +303,29 @@ mod succ {
 }
 
 #[cfg(test)]
+impl<T: Debug + Arbitrary> Arbitrary for Array2D<'_, T> {
+    type Parameters = ();
+    type Strategy = BoxedStrategy<Self>;
+    fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
+        ((1..15usize), (1..15usize))
+            .prop_map(|(cols, rows)| (cols, cols * rows))
+            .prop_flat_map(|(cols, size)| {
+                (Just(cols), prop::collection::vec(any::<T>(), size..=size))
+            })
+            .prop_map(|(cols, data)| Self {
+                cols: cols.try_into().unwrap(),
+                data: data.into_boxed_slice(),
+            })
+            .boxed()
+    }
+}
+
+#[cfg(test)]
 mod test {
     use super::Array2D;
     use crate::geometry::{Coord, Dir};
+    use itertools::Itertools;
+    use proptest::{prop_assert, prop_assert_eq, proptest};
     use std::fmt::Debug;
 
     #[test]
@@ -276,4 +366,23 @@ mod test {
             ],
         );
     }
+
+    proptest!(
+        #[test]
+        fn fuzz(arr: Array2D<u8>) {
+            for dir in [Dir::Up, Dir::Right, Dir::Down, Dir::Left] {
+                prop_assert!(arr.walk_lines(dir).flatten().all_unique());
+
+                for (a @ (c, &v), b) in arr
+                    .walk_lines(dir)
+                    .flatten()
+                    .zip(arr.iter_lines(dir).flatten())
+                    .zip(arr.enum_lines(dir).flatten())
+                {
+                    prop_assert_eq!(a, b);
+                    prop_assert_eq!(arr[c], v);
+                }
+            }
+        }
+    );
 }
