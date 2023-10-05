@@ -9,6 +9,7 @@ mod level;
 mod moment;
 mod render;
 mod repr;
+mod serde_utils;
 mod system;
 
 fn main() {

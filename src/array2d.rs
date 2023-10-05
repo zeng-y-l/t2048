@@ -4,9 +4,11 @@ use self::succ::{CoordReducer, IndexReducer, LineReducer, ZipReducer};
 use crate::{
     geometry::{Coord, Dir},
     repr::{BoxRepr, MutRepr, RefRepr, ReprMutUsz, ReprRefUsz, ReprUsz},
+    serde_utils::IterSeq,
 };
 #[cfg(test)]
 use proptest::prelude::*;
+use serde::{Serialize, Serializer};
 use std::{
     cell::Cell,
     fmt::{self, Debug},
@@ -113,7 +115,7 @@ impl<T, R: ReprRefUsz> Data2D<'_, T, R> {
         }
     }
 
-    fn rows(&self) -> impl Iterator<Item = &[T]> {
+    fn rows(&self) -> impl Iterator<Item = &[T]> + Clone {
         self.raw_data().chunks(self.cols.get())
     }
 
@@ -166,6 +168,15 @@ impl<T, R: ReprRefUsz> Data2D<'_, T, R> {
         let data = self.raw_data();
         self.lines::<ZipReducer<CoordReducer, IndexReducer>>(dir)
             .map(|line| line.map(|(c, idx)| (c, &data[idx])))
+    }
+
+    pub fn serialize_with<'a, F, U, S>(&'a self, serializer: S, map: F) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+        U: Serialize,
+        F: Fn(&'a T) -> U,
+    {
+        serializer.collect_seq(self.rows().map(|row| IterSeq(row.iter().map(&map))))
     }
 }
 
@@ -238,6 +249,15 @@ impl<T: PartialEq, R: ReprRefUsz> PartialEq for Data2D<'_, T, R> {
     }
 }
 impl<T: Eq, R: ReprRefUsz> Eq for Data2D<'_, T, R> {}
+
+impl<T: Serialize, R: ReprRefUsz> Serialize for Data2D<'_, T, R> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        self.serialize_with(serializer, |el| el)
+    }
+}
 
 mod succ {
     use crate::geometry::{Coord, Dir};
@@ -326,6 +346,7 @@ mod test {
     use crate::geometry::{Coord, Dir};
     use itertools::Itertools;
     use proptest::{prop_assert, prop_assert_eq, proptest};
+    use serde_json::to_string;
     use std::fmt::Debug;
 
     #[test]
@@ -334,8 +355,8 @@ mod test {
         arr[(0, 0).into()] = 1;
         arr[(1, 0).into()] = 4;
         arr[(2, 0).into()] = 5;
-        arr[(0, 1).into()] = 9;
-        arr[(1, 1).into()] = 8;
+        arr.borrow_mut()[(0, 1).into()] = 9;
+        arr.borrow_mut()[(1, 1).into()] = 8;
 
         fn asteq<T: PartialEq + Debug>(
             i: impl IntoIterator<Item = impl IntoIterator<Item = T>>,
@@ -351,20 +372,26 @@ mod test {
         asteq(arr.iter_lines(Dir::Left), &[[0, 8, 9], [5, 4, 1]]);
         asteq(arr.iter_lines(Dir::Down), &[[1, 9], [4, 8], [5, 0]]);
         asteq(
-            arr.walk_lines(Dir::Right),
+            arr.borrow().walk_lines(Dir::Right),
             [
                 [(0, 0).into(), (1, 0).into(), (2, 0).into()],
                 [(0, 1).into(), (1, 1).into(), (2, 1).into()],
             ],
         );
         asteq(
-            arr.enum_lines(Dir::Up),
+            arr.borrow_mut().enum_lines(Dir::Up),
             [
                 [((2, 1).into(), &0), ((2, 0).into(), &5)],
                 [((1, 1).into(), &8), ((1, 0).into(), &4)],
                 [((0, 1).into(), &9), ((0, 0).into(), &1)],
             ],
         );
+    }
+
+    #[test]
+    fn test_serde() {
+        let arr = Array2D::from_iter([1, 1, 4, 5, 1, 4].chunks(3)).unwrap();
+        assert_eq!(to_string(&arr).unwrap(), "[[1,1,4],[5,1,4]]");
     }
 
     proptest!(
