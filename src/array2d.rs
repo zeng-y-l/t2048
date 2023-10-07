@@ -1,6 +1,9 @@
 //! 参见[`Data2D`]、[`Array2D`]、[`Slice2D`]、[`SliceMut2D`]
 
-use self::succ::{CoordReducer, IndexReducer, LineReducer, ZipReducer};
+use self::{
+    builder::Builder,
+    succ::{CoordReducer, IndexReducer, LineReducer, ZipReducer},
+};
 use crate::{
     geometry::{Coord, Dir},
     repr::{BoxRepr, MutRepr, RefRepr, ReprMutUsz, ReprRefUsz, ReprUsz},
@@ -8,11 +11,15 @@ use crate::{
 };
 #[cfg(test)]
 use proptest::prelude::*;
-use serde::{Serialize, Serializer};
+use serde::{
+    de::{DeserializeSeed, Error, Visitor},
+    Deserialize, Deserializer, Serialize, Serializer,
+};
 use std::{
     cell::Cell,
     fmt::{self, Debug},
     hash::{Hash, Hasher},
+    marker::PhantomData,
     num::NonZeroUsize,
     ops::{Index, IndexMut},
 };
@@ -57,25 +64,17 @@ impl<T> Array2D<'_, T> {
         })
     }
 
-    /// 如果是空的就返回空
+    /// 如果是空的就返回空。会克隆一遍。
     pub fn from_iter<'a>(iter: impl IntoIterator<Item = &'a [T]>) -> Option<Self>
     where
         T: Clone + 'a,
     {
-        let mut iter = iter.into_iter();
-        let mut data = iter.next()?.to_vec();
-        let cols = data.len();
-        (cols > 0).then_some(())?;
-
+        let mut b = Builder::new();
         for row in iter {
-            (row.len() == cols).then_some(())?;
-            data.extend_from_slice(row);
+            b.push_many(row);
+            b.end_line().then_some(())?;
         }
-
-        Some(Self {
-            cols: NonZeroUsize::new(cols)?,
-            data: data.into_boxed_slice(),
-        })
+        b.build()
     }
 
     /// 任意变化生命周期
@@ -86,6 +85,78 @@ impl<T> Array2D<'_, T> {
             cols: self.cols,
             data: self.data,
         }
+    }
+
+    pub fn deserialize_with<'a, U, D>(
+        mut map: impl FnMut(U) -> T,
+        deserializer: D,
+    ) -> Result<Self, D::Error>
+    where
+        U: Deserialize<'a>,
+        D: Deserializer<'a>,
+    {
+        struct Vis<'a, T, U, F, const IS_ROWS: bool> {
+            builder: &'a mut Builder<T>,
+            map: &'a mut F,
+            _marker: PhantomData<U>,
+        }
+
+        impl<'a, 'de, T, U, F, const IS_ROWS: bool> Visitor<'de> for Vis<'a, T, U, F, IS_ROWS>
+        where
+            F: FnMut(U) -> T,
+            U: Deserialize<'de>,
+        {
+            type Value = ();
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str(if IS_ROWS { "rows" } else { "columns" })
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                if IS_ROWS {
+                    while let Some(()) = seq.next_element_seed(Vis::<_, _, _, false> {
+                        builder: self.builder,
+                        map: self.map,
+                        _marker: PhantomData,
+                    })? {}
+                } else {
+                    while let Some(el) = seq.next_element()? {
+                        self.builder.push((self.map)(el));
+                    }
+                    if !self.builder.end_line() {
+                        return Err(A::Error::custom("格式错误"));
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        impl<'a, 'de, T, U, F, const IS_ROWS: bool> DeserializeSeed<'de> for Vis<'a, T, U, F, IS_ROWS>
+        where
+            F: FnMut(U) -> T,
+            U: Deserialize<'de>,
+        {
+            type Value = ();
+
+            fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+            where
+                D: Deserializer<'de>,
+            {
+                deserializer.deserialize_seq(self)
+            }
+        }
+
+        let mut builder = Builder::new();
+        Vis::<_, _, _, true> {
+            builder: &mut builder,
+            map: &mut map,
+            _marker: PhantomData,
+        }
+        .deserialize(deserializer)?;
+        builder.build().ok_or_else(|| D::Error::custom("格式错误"))
     }
 }
 
@@ -259,6 +330,71 @@ impl<T: Serialize, R: ReprRefUsz> Serialize for Data2D<'_, T, R> {
     }
 }
 
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Array2D<'_, T> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Self::deserialize_with(|e| e, deserializer)
+    }
+}
+
+mod builder {
+    use super::Array2D;
+    use std::num::NonZeroUsize;
+
+    pub struct Builder<T> {
+        cols: Option<NonZeroUsize>,
+        data: Vec<T>,
+        row_stop: usize,
+    }
+
+    impl<T> Builder<T> {
+        pub fn new() -> Self {
+            Self {
+                cols: None,
+                data: Vec::new(),
+                row_stop: 0,
+            }
+        }
+
+        pub fn push(&mut self, val: T) {
+            self.data.push(val)
+        }
+
+        /// 会克隆
+        pub fn push_many(&mut self, slice: &[T])
+        where
+            T: Clone,
+        {
+            self.data.extend_from_slice(slice)
+        }
+
+        /// 如果返回 `false`，则什么都没有发生。不过不建议继续使用。
+        pub fn end_line(&mut self) -> bool {
+            match self.cols {
+                Some(cols) => (self.data.len() == cols.get() + self.row_stop)
+                    .then(|| self.row_stop = self.data.len())
+                    .is_some(),
+                None => NonZeroUsize::new(self.data.len())
+                    .map(|len| {
+                        self.cols = Some(len);
+                        self.row_stop = len.get();
+                    })
+                    .is_some(),
+            }
+        }
+
+        pub fn build<'a>(self) -> Option<Array2D<'a, T>> {
+            (self.data.len() == self.row_stop && self.row_stop != 0).then_some(())?;
+            Some(Array2D {
+                cols: self.cols?,
+                data: self.data.into_boxed_slice(),
+            })
+        }
+    }
+}
+
 mod succ {
     use crate::geometry::{Coord, Dir};
     use std::marker::PhantomData;
@@ -346,7 +482,7 @@ mod test {
     use crate::geometry::{Coord, Dir};
     use itertools::Itertools;
     use proptest::{prop_assert, prop_assert_eq, proptest};
-    use serde_json::to_string;
+    use serde_json::{from_str, to_string};
     use std::fmt::Debug;
 
     #[test]
@@ -390,13 +526,20 @@ mod test {
 
     #[test]
     fn test_serde() {
+        assert!(Array2D::<()>::from_iter([]).is_none());
+        assert!(Array2D::from_iter([&[] as &[()]]).is_none());
+        assert!(Array2D::from_iter([&[1, 9, 1, 9] as &[_], &[8, 1, 0]]).is_none());
+
         let arr = Array2D::from_iter([1, 1, 4, 5, 1, 4].chunks(3)).unwrap();
         assert_eq!(to_string(&arr).unwrap(), "[[1,1,4],[5,1,4]]");
+        assert_eq!(arr, from_str("[[1,1,4],[5,1,4]]").unwrap());
     }
 
     proptest!(
         #[test]
         fn fuzz(arr: Array2D<u8>) {
+            assert_eq!(arr, from_str(&to_string(&arr).unwrap()).unwrap());
+
             for dir in [Dir::Up, Dir::Right, Dir::Down, Dir::Left] {
                 prop_assert!(arr.walk_lines(dir).flatten().all_unique());
 
