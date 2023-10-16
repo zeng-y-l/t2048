@@ -10,17 +10,21 @@ use itertools::Itertools;
 #[cfg(test)]
 use proptest::prelude::*;
 use rand::prelude::*;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{
     cell::Cell,
     fmt::Debug,
     hash::{Hash, Hasher},
+    num::NonZeroU8,
 };
 
 /// 盘面的基本操作，如滑动、生成、加分。
 /// 不包括动画、渲染、响应用户操作等。
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(bound(serialize = "", deserialize = "E: Empty"))]
 pub struct Board<'a, E> {
     score: u64,
+    #[serde(serialize_with = "ser_cells", deserialize_with = "de_cells")]
     cells: Array2D<'a, Option<(Level, E)>>,
 }
 
@@ -38,6 +42,30 @@ impl<E> PartialEq for Board<'_, E> {
     }
 }
 impl<E> Eq for Board<'_, E> {}
+
+trait Empty: Default {}
+impl Empty for () {}
+
+fn ser_cells<E, S: Serializer>(
+    cells: &Array2D<Option<(Level, E)>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    cells.serialize_with(serializer, |cell| {
+        cell.as_ref().map_or(0, |(level, _)| level.exp.get())
+    })
+}
+
+fn de_cells<'a, 'de, E: Empty, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Array2D<'a, Option<(Level, E)>>, D::Error> {
+    Array2D::deserialize_with(
+        |level| {
+            let exp = NonZeroU8::new(level)?;
+            Some((Level { exp }, E::default()))
+        },
+        deserializer,
+    )
+}
 
 pub trait World {
     type Block: Copy;
@@ -165,11 +193,11 @@ impl World for () {
 
 /// 由于带有生命周期泛型，无法 derive，只好手动实现
 #[cfg(test)]
-impl<'a, E: Debug + Arbitrary + 'static> Arbitrary for Board<'a, E> {
+impl<E: Debug + Arbitrary + 'static> Arbitrary for Board<'_, E> {
     type Parameters = ();
     type Strategy = BoxedStrategy<Self>;
     fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
-        any::<(u64, Array2D<'static, Option<(Level, E)>>)>()
+        any::<(u64, Array2D<Option<(Level, E)>>)>()
             .prop_map(|(score, cells)| {
                 let cells = cells.vary();
                 Self { score, cells }
@@ -182,6 +210,7 @@ impl<'a, E: Debug + Arbitrary + 'static> Arbitrary for Board<'a, E> {
 mod test {
     use super::*;
     use itertools::Itertools;
+    use serde_json::{from_str, to_string};
 
     fn new(exp: u8) -> Option<(Level, ())> {
         Some((
@@ -296,6 +325,14 @@ mod test {
         #[test]
         fn clone_fuzz(board: Board<'_, ()>) {
             prop_assert_eq!(board.clone_to(&mut ()), board);
+        }
+
+        #[test]
+        fn serde_fuzz(board: Board<'_, ()>) {
+            prop_assert_eq!(
+                from_str::<Board<'_, ()>>(dbg!(&to_string(&board).unwrap())).unwrap(),
+                board
+            );
         }
     );
 }
