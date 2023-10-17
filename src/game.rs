@@ -24,13 +24,17 @@ fn new_rng() -> Pcg64Mcg {
 
 impl Game<'_> {
     /// 如果总面积为零，则返回空。
-    pub fn new(size: Coord, max_hist: usize, seed: Option<u128>) -> Option<Self> {
+    pub fn new(size: Coord, seed: Option<u128>) -> Option<Self> {
         Some(Self {
             board: Board::new(size)?,
             system: System::new(size),
-            history: History::new(max_hist),
+            history: History::new(),
             rng: seed.map_or_else(|| Left(new_rng()), Right),
         })
+    }
+
+    pub fn set_max_history(&mut self, max_history: usize) {
+        self.history.set_max(max_history);
     }
 
     /// 创建之后应当调用，不要多次调用

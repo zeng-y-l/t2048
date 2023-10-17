@@ -23,9 +23,9 @@ struct Opt {
     /// 格子行数
     #[arg(short = 'H', long, default_value_t = 4)]
     height: usize,
-    /// 最多保存多少次操作记录
-    #[arg(short, long, default_value_t = 1000)]
-    max_history: usize,
+    /// 最多保存多少次操作记录，默认无限
+    #[arg(short, long)]
+    max_history: Option<usize>,
     /// 令生成的块只取决于局面与该值
     #[arg(short, long)]
     deterministic: Option<u128>,
@@ -63,18 +63,16 @@ fn input() -> impl Stream<Item = Action> {
 
 impl Opt {
     async fn run(self) {
+        let mut game =
+            Game::new((self.width, self.height).into(), self.deterministic).expect("尺寸错误");
+        if let Some(max_history) = self.max_history {
+            game.set_max_history(max_history);
+        }
+
         let (mut stop_s, stop_r) = channel();
         let mut stop_r = pin!(stop_r);
 
-        let mut game = Game::new(
-            (self.width, self.height).into(),
-            self.max_history,
-            self.deterministic,
-        )
-        .expect("尺寸错误");
-
         let mut anim = game.init(stop_r.as_mut()).boxed_local();
-
         let mut input = input();
 
         loop {
