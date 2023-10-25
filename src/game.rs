@@ -9,6 +9,7 @@ use either::{Either, Left, Right};
 use rand::{rngs::OsRng, SeedableRng};
 use rand_pcg::Pcg64Mcg;
 use rand_seeder::Seeder;
+use serde::{Deserialize, Serialize};
 use std::{future::Future, pin::Pin};
 
 pub struct Game<'a> {
@@ -18,19 +19,24 @@ pub struct Game<'a> {
     rng: Either<Pcg64Mcg, u128>,
 }
 
-fn new_rng() -> Pcg64Mcg {
-    Pcg64Mcg::from_rng(OsRng).expect("RNG生成失败")
+fn new_rng(seed: Option<u128>) -> Either<Pcg64Mcg, u128> {
+    seed.map_or_else(
+        || Left(Pcg64Mcg::from_rng(OsRng).expect("RNG生成失败")),
+        Right,
+    )
 }
 
 impl Game<'_> {
     /// 如果总面积为零，则返回空。
     pub fn new(size: Coord, seed: Option<u128>) -> Option<Self> {
-        Some(Self {
+        let mut game = Self {
             board: Board::new(size)?,
             system: System::new(size),
             history: History::new(),
-            rng: seed.map_or_else(|| Left(new_rng()), Right),
-        })
+            rng: new_rng(seed),
+        };
+        game.spawn();
+        Some(game)
     }
 
     pub fn set_max_history(&mut self, max_history: usize) {
@@ -39,8 +45,7 @@ impl Game<'_> {
 
     /// 创建之后应当调用，不要多次调用
     pub async fn init(&mut self, stop: Pin<&mut impl Moment>) {
-        self.system.show_score(self.board.score(), false);
-        self.spawn();
+        self.show_score();
         self.system.run(true, stop).await;
     }
 
@@ -87,5 +92,44 @@ impl Game<'_> {
             }
         };
         self.board.spawn(&mut self.system, rng)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct GameSerde<B, H> {
+    board: B,
+    size: Coord,
+    history: H,
+    seed: Option<u128>,
+}
+
+impl Serialize for Game<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        GameSerde {
+            board: &self.board,
+            size: self.system.size(),
+            history: &self.history,
+            seed: self.rng.as_ref().right().copied(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Game<'_> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let game = GameSerde::<Board<()>, _>::deserialize(deserializer)?;
+        let mut system = System::new(game.size);
+        Ok(Game {
+            board: game.board.clone_to(&mut system),
+            system,
+            history: game.history,
+            rng: new_rng(game.seed),
+        })
     }
 }

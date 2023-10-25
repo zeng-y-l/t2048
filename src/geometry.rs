@@ -1,4 +1,5 @@
 use derive_more::{Add, AddAssign, Constructor, From, Into, Mul, MulAssign, Sub, SubAssign};
+use serde::{Deserialize, Serialize};
 use std::ops::{Add, Index, IndexMut};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -69,6 +70,8 @@ impl Dir {
     Constructor,
     Into,
     From,
+    Serialize,
+    Deserialize,
 )]
 pub struct Coord {
     pub x: usize,

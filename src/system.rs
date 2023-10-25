@@ -67,6 +67,10 @@ impl System {
     pub fn clear(&mut self) {
         self.block.clear();
     }
+
+    pub fn size(&self) -> Coord {
+        self.size
+    }
 }
 
 impl World for System {
