@@ -3,29 +3,49 @@ use crate::{
     geometry::Dir,
     moment::{Moment, Until},
 };
-use clap::Parser;
+use clap::{Args, Parser};
 use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind};
 use smol::{
     future::{zip, FutureExt},
     prelude::*,
 };
-use std::{future::ready, pin::pin};
+use std::{
+    fs::File,
+    future::ready,
+    io::{BufReader, BufWriter},
+    pin::pin,
+};
 
-#[derive(Parser)]
-#[command(version, author)]
 /// 2048 的 TUI 界面
 ///
 /// 方向键以滑动。Esc 以退出。u 键以撤销。
+#[derive(Parser)]
+#[command(version, author)]
 struct Opt {
+    /// 新存档
+    #[command(flatten)]
+    new: New,
+    /// 从文件中读取存档
+    #[arg(short, long, conflicts_with = "New")]
+    load: Option<String>,
+
+    /// 最多保存多少次操作记录，默认无限
+    #[arg(short, long)]
+    max_history: Option<usize>,
+
+    /// 存档到文件
+    #[arg(short, long)]
+    save: Option<String>,
+}
+
+#[derive(Args)]
+struct New {
     /// 格子列数
     #[arg(short = 'W', long, default_value_t = 4)]
     width: usize,
     /// 格子行数
     #[arg(short = 'H', long, default_value_t = 4)]
     height: usize,
-    /// 最多保存多少次操作记录，默认无限
-    #[arg(short, long)]
-    max_history: Option<usize>,
     /// 令生成的块只取决于局面与该值
     #[arg(short, long)]
     deterministic: Option<u128>,
@@ -63,8 +83,16 @@ fn input() -> impl Stream<Item = Action> {
 
 impl Opt {
     async fn run(self) {
-        let mut game =
-            Game::new((self.width, self.height).into(), self.deterministic).expect("尺寸错误");
+        let mut game = if let Some(path) = self.load {
+            let file = File::open(path).expect("打开文件错误");
+            serde_json::from_reader(BufReader::new(file)).expect("存档格式错误")
+        } else {
+            Game::new(
+                (self.new.width, self.new.height).into(),
+                self.new.deterministic,
+            )
+            .expect("尺寸错误")
+        };
         if let Some(max_history) = self.max_history {
             game.set_max_history(max_history);
         }
@@ -94,6 +122,11 @@ impl Opt {
                 Action::Quit => break,
             }
             .unwrap_or_else(|| ready(()).boxed_local());
+        }
+
+        if let Some(path) = self.save {
+            let file = File::create(path).expect("打开文件错误");
+            serde_json::to_writer(BufWriter::new(file), &game).expect("存档写入错误");
         }
     }
 }
