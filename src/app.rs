@@ -70,20 +70,24 @@ fn input() -> impl Stream<Item = Action> {
             _ => None,
         })
         .filter(|e| KeyEventKind::Press == e.kind)
-        .filter_map(|e| match e.code {
-            KeyCode::Up => Some(Action::Swipe(Dir::Up)),
-            KeyCode::Down => Some(Action::Swipe(Dir::Down)),
-            KeyCode::Left => Some(Action::Swipe(Dir::Left)),
-            KeyCode::Right => Some(Action::Swipe(Dir::Right)),
-            KeyCode::Char('u') => Some(Action::Undo),
-            KeyCode::Esc => Some(Action::Quit),
-            _ => None,
+        .filter_map(|e| {
+            use Action::*;
+            use KeyCode::*;
+            Some(match e.code {
+                Up => Swipe(Dir::Up),
+                Down => Swipe(Dir::Down),
+                Left => Swipe(Dir::Left),
+                Right => Swipe(Dir::Right),
+                Char('u') => Undo,
+                Esc => Quit,
+                _ => return None,
+            })
         })
 }
 
 impl Opt {
-    async fn run(self) {
-        let mut game = if let Some(path) = self.load {
+    fn game(&self) -> Game<'_> {
+        let mut game = if let Some(path) = &self.load {
             let file = File::open(path).expect("打开文件错误");
             serde_json::from_reader(BufReader::new(file)).expect("存档格式错误")
         } else {
@@ -93,44 +97,52 @@ impl Opt {
             )
             .expect("尺寸错误")
         };
+
         if let Some(max_history) = self.max_history {
             game.set_max_history(max_history);
         }
 
-        let (mut stop_s, stop_r) = channel();
-        let mut stop_r = pin!(stop_r);
+        game
+    }
 
-        let mut anim = game.init(stop_r.as_mut()).boxed_local();
-        let mut input = input();
-
-        loop {
-            let input = async {
-                let dir = input.next().await.expect("没有事件");
-                stop_s.send(()).expect("发送失败");
-                dir
-            };
-            let action = zip(input, anim).await.0;
-
-            let (s, r) = channel();
-            stop_s = s;
-            stop_r.set(r);
-            let stop = stop_r.as_mut();
-
-            anim = match action {
-                Action::Swipe(dir) => Some(game.swipe(dir, stop).boxed_local()),
-                Action::Undo => game.undo(stop).map(FutureExt::boxed_local),
-                Action::Quit => break,
-            }
-            .unwrap_or_else(|| ready(()).boxed_local());
-        }
-
-        if let Some(path) = self.save {
-            let file = File::create(path).expect("打开文件错误");
-            serde_json::to_writer(BufWriter::new(file), &game).expect("存档写入错误");
-        }
+    fn save_path(&self) -> Option<&str> {
+        self.save.as_deref()
     }
 }
 
 pub async fn run() {
-    Opt::parse().run().await;
+    let opt = Opt::parse();
+    let mut game = opt.game();
+
+    let (mut stop_s, stop_r) = channel();
+    let mut stop_r = pin!(stop_r);
+
+    let mut anim = game.init(stop_r.as_mut()).boxed_local();
+    let mut input = input();
+
+    loop {
+        let input = async {
+            let dir = input.next().await.expect("没有事件");
+            stop_s.send(()).expect("发送失败");
+            dir
+        };
+        let action = zip(input, anim).await.0;
+
+        let (s, r) = channel();
+        stop_s = s;
+        stop_r.set(r);
+        let stop = stop_r.as_mut();
+
+        anim = match action {
+            Action::Swipe(dir) => Some(game.swipe(dir, stop).boxed_local()),
+            Action::Undo => game.undo(stop).map(FutureExt::boxed_local),
+            Action::Quit => break,
+        }
+        .unwrap_or_else(|| ready(()).boxed_local());
+    }
+
+    if let Some(path) = opt.save_path() {
+        let file = File::create(path).expect("打开文件错误");
+        serde_json::to_writer(BufWriter::new(file), &game).expect("存档写入错误");
+    }
 }
