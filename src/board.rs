@@ -160,6 +160,18 @@ impl<E> Board<'_, E> {
         coord.is_some()
     }
 
+    /// 判断滑动是否可行
+    pub fn swipe_valid(&self, dir: Dir) -> bool {
+        self.cells.iter_lines(dir).any(|line| {
+            let line = line
+                .map(|cell| cell.as_ref().map(|(l, _)| *l))
+                .skip_while(Option::is_none);
+
+            line.clone().any(|cell| cell.is_none()) // 有空位可去
+            || line.flatten().tuple_windows().any(|(a, b)| a == b) // 能合并
+        })
+    }
+
     /// 判断能否继续游戏
     pub fn cont(&self) -> bool {
         self.cells
@@ -307,6 +319,20 @@ mod test {
         fn cont_fuzz(mut board: Board<'_, ()>, dir: Dir) {
             let cells = board.cells.clone();
             if !board.cont() {
+                prop_assert!(!board.swipe_valid(dir));
+                board.swipe(dir, &mut ());
+                prop_assert_eq!(cells, board.cells);
+            }
+        }
+
+        #[test]
+        fn swipe_fuzz(mut board: Board<'_, ()>, dir: Dir) {
+            let cells = board.cells.clone();
+            if board.swipe_valid(dir) {
+                prop_assert!(board.cont());
+                board.swipe(dir, &mut ());
+                prop_assert_ne!(cells, board.cells);
+            } else {
                 board.swipe(dir, &mut ());
                 prop_assert_eq!(cells, board.cells);
             }

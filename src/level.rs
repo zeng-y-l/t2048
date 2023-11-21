@@ -68,7 +68,7 @@ impl Arbitrary for Level {
     type Parameters = ();
     type Strategy = BoxedStrategy<Level>;
     fn arbitrary_with(_args: Self::Parameters) -> Self::Strategy {
-        (1..255u8)
+        (1..50u8) // 这个数字实际上也不会很大
             .prop_map(|exp| Level {
                 exp: exp.try_into().unwrap(),
             })
