@@ -1,4 +1,6 @@
 //! 参见[`Data2D`]、[`Array2D`]、[`Slice2D`]、[`SliceMut2D`]
+//!
+//! TODO: 等到自定义 DST 能用了就换成它
 
 use self::{
     builder::Builder,

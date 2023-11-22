@@ -173,6 +173,8 @@ impl<E> Board<'_, E> {
     }
 
     /// 判断能否继续游戏
+    ///
+    /// 如果局面为空，会返回真，但实际上无法继续
     pub fn cont(&self) -> bool {
         self.cells
             .iter_lines(Dir::Down)
@@ -316,12 +318,16 @@ mod test {
 
     proptest!(
         #[test]
-        fn cont_fuzz(mut board: Board<'_, ()>, dir: Dir) {
-            let cells = board.cells.clone();
-            if !board.cont() {
-                prop_assert!(!board.swipe_valid(dir));
-                board.swipe(dir, &mut ());
-                prop_assert_eq!(cells, board.cells);
+        fn cont_fuzz(mut board: Board<'_, ()>) {
+            let mut dirs = [Dir::Up, Dir::Right, Dir::Down, Dir::Left].into_iter();
+            if board.cont() {
+                let empty = board.cells.raw_data().iter().all(Option::is_none);
+                let can_swipe = dirs.any(|dir| board.swipe_valid(dir));
+                prop_assert!(empty ^ can_swipe);
+            } else {
+                for dir in dirs {
+                    prop_assert!(!board.swipe_valid(dir));
+                }
             }
         }
 
@@ -329,7 +335,6 @@ mod test {
         fn swipe_fuzz(mut board: Board<'_, ()>, dir: Dir) {
             let cells = board.cells.clone();
             if board.swipe_valid(dir) {
-                prop_assert!(board.cont());
                 board.swipe(dir, &mut ());
                 prop_assert_ne!(cells, board.cells);
             } else {
