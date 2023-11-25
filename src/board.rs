@@ -9,7 +9,6 @@ use either::{Left, Right};
 use itertools::Itertools;
 #[cfg(test)]
 use proptest::prelude::*;
-use rand::prelude::*;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{
     cell::Cell,
@@ -20,7 +19,7 @@ use std::{
 
 /// 盘面的基本操作，如滑动、生成、加分。
 /// 不包括动画、渲染、响应用户操作等。
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(bound(serialize = "", deserialize = "E: Empty"))]
 pub struct Board<'a, E> {
     score: u64,
@@ -138,6 +137,12 @@ impl<E> Board<'_, E> {
             .flatten()
     }
 
+    fn enum_cells(&self) -> impl Iterator<Item = (Coord, &Option<(Level, E)>)> {
+        self.cells
+            .enum_lines(Dir::Right /* 随意指定的方向 */)
+            .flatten()
+    }
+
     fn iter_cells(&self) -> impl Iterator<Item = Option<Level>> + '_ {
         self.cells
             .raw_data()
@@ -145,19 +150,19 @@ impl<E> Board<'_, E> {
             .map(|c| c.as_ref().map(|&(l, _)| l))
     }
 
-    pub fn spawn(&mut self, world: &mut impl World<Block = E>, rng: &mut impl Rng) -> bool {
-        let coord = self
-            .iter_coords()
-            .filter(|&coord| self.get(coord).is_none())
-            .choose(rng);
-        if let Some(coord) = coord {
-            let exp = if rng.gen_bool(0.9) { 1 } else { 2 };
-            let level = Level {
-                exp: exp.try_into().unwrap(),
-            };
-            self.cells[coord] = Some((level, world.spawn(coord, level)));
-        }
-        coord.is_some()
+    pub fn possible_spawn(&self) -> impl Iterator<Item = ((Coord, Level), f64)> + '_ {
+        self.enum_cells()
+            .filter(|(_, cell)| cell.is_none())
+            .flat_map(|(coord, _)| [(coord, 1, 0.9), (coord, 2, 0.1)])
+            .map(|(coord, exp, pro)| {
+                let exp = exp.try_into().unwrap();
+                ((coord, Level { exp }), pro)
+            })
+    }
+
+    pub fn do_spawn(&mut self, (coord, level): (Coord, Level), world: &mut impl World<Block = E>) {
+        debug_assert!(self.cells[coord].is_none());
+        self.cells[coord] = Some((level, world.spawn(coord, level)));
     }
 
     /// 判断滑动是否可行
@@ -333,24 +338,27 @@ mod test {
 
         #[test]
         fn swipe_fuzz(mut board: Board<'_, ()>, dir: Dir) {
-            let cells = board.cells.clone();
+            let board1 = board.clone();
             if board.swipe_valid(dir) {
                 board.swipe(dir, &mut ());
-                prop_assert_ne!(cells, board.cells);
+                prop_assert_ne!(board, board1);
             } else {
                 board.swipe(dir, &mut ());
-                prop_assert_eq!(cells, board.cells);
+                prop_assert_eq!(board, board1);
             }
         }
 
         #[test]
-        fn spawn_fuzz(mut board: Board<'_, ()>) {
+        fn spawn_fuzz(board: Board<'_, ()>) {
             let blank = board.iter_cells().filter(Option::is_none).count();
-            prop_assert_eq!(board.spawn(&mut (), &mut thread_rng()), blank > 0);
-            prop_assert_eq!(
-                board.iter_cells().filter(Option::is_none).count(),
-                blank.saturating_sub(1)
-            );
+            prop_assert_eq!(board.possible_spawn().count(), 2 * blank);
+            for ((coord, level), p) in board.possible_spawn() {
+                prop_assert!(p > 0.0);
+                let mut board2 = board.clone();
+                board2.do_spawn((coord, level), &mut ());
+                let blank2 = board2.iter_cells().filter(Option::is_none).count();
+                prop_assert_eq!(blank2, blank - 1);
+            }
         }
 
         #[test]
