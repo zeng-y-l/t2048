@@ -49,6 +49,10 @@ impl Game<'_> {
         Some(game)
     }
 
+    pub fn cont(&self) -> bool {
+        self.board.cont()
+    }
+
     pub fn set_max_history(&mut self, max_history: usize) {
         self.history.set_max(max_history);
     }

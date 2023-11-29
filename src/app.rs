@@ -22,18 +22,29 @@ use std::{
 #[derive(Parser)]
 #[command(version, author)]
 struct Opt {
-    /// 新存档
+    /// 新游戏
     #[command(flatten)]
     new: New,
+
     /// 从文件中读取存档
     #[arg(short, long, conflicts_with = "New")]
     load: Option<String>,
 
+    /// 智能存档路径
+    ///
+    /// 保存、读取存档，若结束就开始新游戏
+    #[arg(short, long, conflicts_with_all = ["save", "load"])]
+    file: Option<String>,
+
+    /// 历史上限
+    ///
     /// 最多保存多少次操作记录，默认无限
     #[arg(short, long)]
     max_history: Option<usize>,
 
     /// 存档到文件
+    ///
+    /// 退出游戏时进行存档
     #[arg(short, long)]
     save: Option<String>,
 }
@@ -46,7 +57,9 @@ struct New {
     /// 格子行数
     #[arg(short = 'H', long, default_value_t = 4)]
     height: usize,
-    /// 令生成的块只取决于局面与该值
+    /// 确定性生成
+    ///
+    /// 提供种子，令生成的块只取决于局面与种子
     #[arg(short, long)]
     deterministic: Option<u128>,
 }
@@ -85,17 +98,21 @@ fn input() -> impl Stream<Item = Action> {
         })
 }
 
+fn load_game<'a>(path: &str) -> Option<Game<'a>> {
+    let file = File::open(path).ok()?;
+    serde_json::from_reader(BufReader::new(file)).ok()
+}
+
 impl Opt {
-    fn game(&self) -> Game<'_> {
-        let mut game = if let Some(path) = &self.load {
-            let file = File::open(path).expect("打开文件错误");
-            serde_json::from_reader(BufReader::new(file)).expect("存档格式错误")
+    fn game<'a>(&self) -> Game<'a> {
+        let mut game = if let Some(ref path) = self.file {
+            load_game(path)
+                .filter(Game::cont)
+                .unwrap_or_else(|| self.new_game())
+        } else if let Some(ref path) = self.load {
+            load_game(path).expect("读取存档错误")
         } else {
-            Game::new(
-                (self.new.width, self.new.height).into(),
-                self.new.deterministic,
-            )
-            .expect("尺寸错误")
+            self.new_game()
         };
 
         if let Some(max_history) = self.max_history {
@@ -105,8 +122,16 @@ impl Opt {
         game
     }
 
+    fn new_game<'a>(&self) -> Game<'a> {
+        Game::new(
+            (self.new.width, self.new.height).into(),
+            self.new.deterministic,
+        )
+        .expect("尺寸错误")
+    }
+
     fn save_path(&self) -> Option<&str> {
-        self.save.as_deref()
+        self.file.as_deref().or(self.save.as_deref())
     }
 }
 
