@@ -27,10 +27,6 @@ impl System {
         }
     }
 
-    pub fn move_effect(&self) -> bool {
-        self.block.values().any(Block::will_move)
-    }
-
     pub fn spawn_effect(&self) -> bool {
         self.block.values().any(Block::is_new)
     }

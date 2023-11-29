@@ -64,10 +64,9 @@ impl Game<'_> {
     }
 
     pub async fn swipe<'a>(&'a mut self, dir: Dir, mut stop: Pin<&'a mut impl Moment>) {
-        let prev = self.board.clone_to(&mut ());
-        self.board.swipe(dir, &mut self.system);
-        if self.system.move_effect() {
-            self.history.push(prev);
+        if self.board.swipe_valid(dir) {
+            self.board.swipe(dir, &mut self.system);
+            self.history.push(self.board.clone_to(&mut ()));
             self.system.run(false, stop.as_mut()).await;
             if self.system.spawn_effect() {
                 self.system.run(true, stop.as_mut()).await;

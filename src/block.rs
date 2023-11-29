@@ -35,10 +35,6 @@ impl Block {
         }
     }
 
-    pub fn will_move(&self) -> bool {
-        self.dst().map_or(false, |dst| dst != self.pos)
-    }
-
     pub fn run(&mut self) {
         match self.state {
             State::New => {

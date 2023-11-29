@@ -1,6 +1,6 @@
 [package]
 name = "t2048"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 authors = ["ZengYL <zeng-y-l@qq.com>"]
 
@@ -11,7 +11,7 @@ clap = { version = "4.4.3", features = ["derive"] }
 crossterm = { version = "0.27.0", features = ["event-stream"] }
 derive_more = "0.99.17"
 either = "1.9.0"
-itertools = "0.11.0"
+itertools = "0.12.0"
 oneshot = "0.1.6"
 pin-project-lite = "0.2.13"
 rand = "0.8.5"
