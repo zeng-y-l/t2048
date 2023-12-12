@@ -27,17 +27,18 @@ pub struct Board<'a, E> {
     cells: Array2D<'a, Option<(Level, E)>>,
 }
 
-/// 只哈希盘面内容
 impl<E> Hash for Board<'_, E> {
     fn hash<H: Hasher>(&self, state: &mut H) {
+        self.score.hash(state);
         self.iter_cells().for_each(|ele| ele.hash(state));
     }
 }
 
-/// 只判断盘面内容
 impl<E> PartialEq for Board<'_, E> {
     fn eq(&self, other: &Self) -> bool {
-        self.cells.size() == self.cells.size() && self.iter_cells().eq(other.iter_cells())
+        self.score == other.score
+            && self.cells.size() == self.cells.size()
+            && self.iter_cells().eq(other.iter_cells())
     }
 }
 impl<E> Eq for Board<'_, E> {}
