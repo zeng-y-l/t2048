@@ -68,6 +68,7 @@ enum Action {
     Swipe(Dir),
     Undo,
     Quit,
+    Reset,
 }
 
 fn channel() -> (oneshot::Sender<()>, impl Moment) {
@@ -92,6 +93,7 @@ fn input() -> impl Stream<Item = Action> {
                 Left => Swipe(Dir::Left),
                 Right => Swipe(Dir::Right),
                 Char('u') => Undo,
+                Char('r') => Reset,
                 Esc => Quit,
                 _ => return None,
             })
@@ -162,6 +164,11 @@ pub async fn run() {
             Action::Swipe(dir) => Some(game.swipe(dir, stop).boxed_local()),
             Action::Undo => game.undo(stop).map(FutureExt::boxed_local),
             Action::Quit => break,
+            Action::Reset => {
+                drop(game);
+                game = opt.game();
+                Some(game.init(stop).boxed_local())
+            }
         }
         .unwrap_or_else(|| ready(()).boxed_local());
     }
