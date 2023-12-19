@@ -361,7 +361,7 @@ mod builder {
         }
 
         pub fn push(&mut self, val: T) {
-            self.data.push(val)
+            self.data.push(val);
         }
 
         /// 会克隆
@@ -369,7 +369,7 @@ mod builder {
         where
             T: Clone,
         {
-            self.data.extend_from_slice(slice)
+            self.data.extend_from_slice(slice);
         }
 
         /// 如果返回 `false`，则什么都没有发生。不过不建议继续使用。

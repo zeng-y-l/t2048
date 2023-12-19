@@ -18,7 +18,7 @@ use std::{
 
 /// 2048 的 TUI 界面
 ///
-/// 方向键以滑动。Esc 以退出。u 键以撤销。
+/// 方向键以滑动。Esc 以退出。u 键以撤销。r 键以开始新游戏。
 #[derive(Parser)]
 #[command(version, author)]
 struct Opt {
