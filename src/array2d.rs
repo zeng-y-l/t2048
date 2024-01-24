@@ -542,7 +542,7 @@ mod test {
         fn fuzz(arr: Array2D<u8>) {
             assert_eq!(arr, from_str(&to_string(&arr).unwrap()).unwrap());
 
-            for dir in [Dir::Up, Dir::Right, Dir::Down, Dir::Left] {
+            for dir in Dir::EACH {
                 prop_assert!(arr.walk_lines(dir).flatten().all_unique());
 
                 for (a @ (c, &v), b) in arr

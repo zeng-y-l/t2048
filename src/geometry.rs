@@ -37,6 +37,8 @@ pub enum Dir {
 }
 
 impl Dir {
+    pub const EACH: [Dir; 4] = [Dir::Down, Dir::Left, Dir::Right, Dir::Up];
+
     pub fn axis(self) -> Axis {
         match self {
             Dir::Down | Dir::Up => Axis::Vertical,

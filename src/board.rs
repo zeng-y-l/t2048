@@ -37,7 +37,7 @@ impl<E> Hash for Board<'_, E> {
 impl<E> PartialEq for Board<'_, E> {
     fn eq(&self, other: &Self) -> bool {
         self.score == other.score
-            && self.cells.size() == self.cells.size()
+            && self.size() == other.size()
             && self.iter_cells().eq(other.iter_cells())
     }
 }
@@ -128,6 +128,10 @@ impl<E> Board<'_, E> {
         self.score
     }
 
+    pub fn size(&self) -> Coord {
+        self.cells.size()
+    }
+
     pub fn get(&self, coord: Coord) -> Option<Level> {
         self.cells[coord].as_ref().map(|&(l, _)| l)
     }
@@ -138,13 +142,14 @@ impl<E> Board<'_, E> {
             .flatten()
     }
 
-    fn enum_cells(&self) -> impl Iterator<Item = (Coord, &Option<(Level, E)>)> {
+    pub fn enum_cells(&self) -> impl Iterator<Item = (Coord, Option<Level>)> + '_ {
         self.cells
             .enum_lines(Dir::Right /* 随意指定的方向 */)
             .flatten()
+            .map(|(coord, cell)| (coord, cell.as_ref().map(|&(l, _)| l)))
     }
 
-    fn iter_cells(&self) -> impl Iterator<Item = Option<Level>> + '_ {
+    pub fn iter_cells(&self) -> impl Iterator<Item = Option<Level>> + '_ {
         self.cells
             .raw_data()
             .iter()
@@ -194,7 +199,7 @@ impl<E> Board<'_, E> {
     }
 
     pub fn clone_to<'a, W: World>(&self, world: &mut W) -> Board<'a, W::Block> {
-        let mut board = Board::new(self.cells.size()).unwrap();
+        let mut board = Board::new(self.size()).unwrap();
         board.score = self.score;
         self.iter_coords()
             .filter_map(|coord| Some((coord, self.get(coord)?)))
@@ -325,7 +330,7 @@ mod test {
     proptest!(
         #[test]
         fn cont_fuzz(mut board: Board<'_, ()>) {
-            let mut dirs = [Dir::Up, Dir::Right, Dir::Down, Dir::Left].into_iter();
+            let mut dirs = Dir::EACH.into_iter();
             if board.cont() {
                 let empty = board.cells.raw_data().iter().all(Option::is_none);
                 let can_swipe = dirs.any(|dir| board.swipe_valid(dir));
