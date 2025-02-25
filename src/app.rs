@@ -18,7 +18,7 @@ use std::{
 
 /// 2048 的 TUI 界面
 ///
-/// 方向键以滑动。Esc 以退出。u 键以撤销。r 键以开始新游戏。
+/// 方向键以滑动。Esc 以退出。u 键以撤销。r 键以开始新游戏。h 键以获取提示。
 #[derive(Parser)]
 #[command(version, author)]
 struct Opt {
@@ -69,6 +69,7 @@ enum Action {
     Undo,
     Quit,
     Reset,
+    Hint,
 }
 
 fn channel() -> (oneshot::Sender<()>, impl Moment) {
@@ -94,6 +95,7 @@ fn input() -> impl Stream<Item = Action> {
                 Right => Swipe(Dir::Right),
                 Char('u') => Undo,
                 Char('r') => Reset,
+                Char('h') => Hint,
                 Esc => Quit,
                 _ => return None,
             })
@@ -169,6 +171,7 @@ pub async fn run() {
                 game = opt.game();
                 Some(game.init(stop).boxed_local())
             }
+            Action::Hint => Some(game.hint(stop).boxed_local()),
         }
         .unwrap_or_else(|| ready(()).boxed_local());
     }

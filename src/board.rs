@@ -1,7 +1,7 @@
 //! 参见[`Board`]
 
 use crate::{
-    array2d::Array2D,
+    array2d::{Array2D, Slice2D},
     geometry::{Coord, Dir},
     level::Level,
 };
@@ -222,6 +222,10 @@ impl<E> Board<'_, E> {
                 board.cells[coord] = Some((level, world.spawn(coord, level)));
             });
         board
+    }
+
+    pub fn cells(&self) -> Slice2D<Option<(Level, E)>> {
+        self.cells.borrow()
     }
 }
 

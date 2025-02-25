@@ -1,4 +1,5 @@
 use crate::{
+    ai::hint,
     board::Board,
     geometry::{Coord, Dir},
     history::History,
@@ -75,6 +76,12 @@ impl Game<'_> {
         self.board = prev.clone_to(&mut self.system);
         self.show_score();
         Some(self.system.run(true, stop))
+    }
+
+    pub async fn hint<'a>(&'a mut self, stop: Pin<&'a mut impl Moment>) {
+        if let Some(dir) = hint(&self.board.clone_to(&mut ())) {
+            self.swipe(dir, stop).await;
+        }
     }
 
     fn show_score(&mut self) {
