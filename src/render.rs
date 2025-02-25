@@ -161,10 +161,7 @@ impl<W: Write> Renderer<W> {
         };
 
         let space = &*" ".repeat(BLOCK_W as usize);
-        let level = &*{
-            let level = block.level.get().expect("分数太高");
-            format!(" {level:w$} ", w = BLOCK_W as usize - 2)
-        };
+        let level = &*format!(" {:^w$} ", block.level, w = BLOCK_W as usize - 2);
         let style = block_style(block.level);
 
         let lines = if block.is_new() {

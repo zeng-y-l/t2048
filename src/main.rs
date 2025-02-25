@@ -11,6 +11,7 @@ mod render;
 mod repr;
 mod serde_utils;
 mod system;
+mod utils;
 
 fn main() {
     smol::block_on(app::run());

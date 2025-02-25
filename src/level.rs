@@ -2,7 +2,7 @@
 use proptest::prelude::*;
 use std::{
     fmt::{self, Debug, Display, Formatter, Write},
-    num::{NonZeroU64, NonZeroU8},
+    num::NonZeroU8,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -15,9 +15,12 @@ pub struct Level {
 
 impl Level {
     /// 如果[`u64`]不够表示，则返回空。
-    pub fn get(self) -> Option<NonZeroU64> {
-        let power = 1u64.checked_shl(self.exp.get().into())?;
-        Some(power.try_into().unwrap())
+    pub fn try_get(self) -> Option<u64> {
+        1u64.checked_shl(self.exp.get().into())
+    }
+
+    pub fn get(self) -> u64 {
+        1u64 << self.exp.get()
     }
 
     /// 如果溢出，则返回空。
@@ -35,8 +38,7 @@ impl Level {
             .and_then(|width| width.try_into().ok()) // 失败就是太大
             .and_then(|width| 10u64.checked_pow(width)); // 溢出就是太大
         let num = self
-            .get()
-            .map(NonZeroU64::get)
+            .try_get()
             .filter(|&exp| max_num.map_or(true, |m| exp < m));
         if let Some(num) = num {
             write!(w, "{num}")

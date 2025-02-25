@@ -4,9 +4,9 @@ use crate::{
     history::History,
     moment::Moment,
     system::{BlockID, System},
+    utils::{choose_by_weight, make_rng},
 };
 use either::{Either, Left, Right};
-use rand::{rngs::OsRng, Rng, SeedableRng};
 use rand_pcg::Pcg64Mcg;
 use rand_seeder::Seeder;
 use serde::{Deserialize, Serialize};
@@ -20,20 +20,7 @@ pub struct Game<'a> {
 }
 
 fn new_rng(seed: Option<u128>) -> Either<Pcg64Mcg, u128> {
-    seed.map_or_else(
-        || Left(Pcg64Mcg::from_rng(OsRng).expect("RNG生成失败")),
-        Right,
-    )
-}
-
-fn choose_by_weight<T>(rng: &mut impl Rng, iter: impl Iterator<Item = (T, f64)>) -> Option<T> {
-    iter.filter(|(_, p)| *p > 0.0)
-        .reduce(|(selected, p_acc), (x, p)| {
-            let p_acc = p_acc + p;
-            let selected = if rng.gen_bool(p / p_acc) { x } else { selected };
-            (selected, p_acc)
-        })
-        .map(|(x, _)| x)
+    seed.map_or_else(|| Left(make_rng()), Right)
 }
 
 impl Game<'_> {

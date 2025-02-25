@@ -111,7 +111,7 @@ impl<E: Copy> Board<'_, E> {
                     Right((level, src)) => {
                         for src in &src {
                             let (level, block) = unwrap(src);
-                            self.score += level.get().expect("分数太高").get();
+                            self.score += level.get();
                             world.swipe(block, dst.0, true);
                             src.set(None);
                         }
@@ -142,11 +142,26 @@ impl<E> Board<'_, E> {
             .flatten()
     }
 
-    pub fn enum_cells(&self) -> impl Iterator<Item = (Coord, Option<Level>)> + '_ {
+    pub fn enum_lines(
+        &self,
+        dir: Dir,
+    ) -> impl Iterator<Item = impl Iterator<Item = (Coord, Option<Level>)> + '_> + '_ {
         self.cells
-            .enum_lines(Dir::Right /* 随意指定的方向 */)
-            .flatten()
-            .map(|(coord, cell)| (coord, cell.as_ref().map(|&(l, _)| l)))
+            .enum_lines(dir)
+            .map(|i| i.map(|(coord, cell)| (coord, cell.as_ref().map(|&(l, _)| l))))
+    }
+
+    pub fn enum_cells(&self) -> impl Iterator<Item = (Coord, Option<Level>)> + '_ {
+        self.enum_lines(Dir::Right /* 随意指定的方向 */).flatten()
+    }
+
+    pub fn iter_lines(
+        &self,
+        dir: Dir,
+    ) -> impl Iterator<Item = impl Iterator<Item = Option<Level>> + '_> + '_ {
+        self.cells
+            .iter_lines(dir)
+            .map(|i| i.map(|c| c.as_ref().map(|&(l, _)| l)))
     }
 
     pub fn iter_cells(&self) -> impl Iterator<Item = Option<Level>> + '_ {

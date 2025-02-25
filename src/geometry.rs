@@ -10,6 +10,8 @@ pub enum Axis {
 }
 
 impl Axis {
+    pub const EACH: [Axis; 2] = [Axis::Horizontal, Axis::Vertical];
+
     pub fn face(self, positive: bool) -> Dir {
         match (self, positive) {
             (Axis::Horizontal, true) => Dir::Right,
